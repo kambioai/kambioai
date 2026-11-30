@@ -10,6 +10,11 @@ import {
   processar,
 } from "@/server/voz-core";
 
+// Interpretar áudio pode levar alguns segundos (transcrição + JSON); damos
+// folga para não ser cortado pela Vercel antes de responder.
+export const runtime = "nodejs";
+export const maxDuration = 30;
+
 // POST /api/voz — recebe áudio (FormData "audio") OU texto (FormData "texto"),
 // interpreta no Gemini, calcula no servidor e devolve o cartão de confirmação.
 export async function POST(req: Request) {
@@ -48,6 +53,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ erro: "Envie áudio ou texto." }, { status: 400 });
   }
   if (!r.ok) {
+    // Registra o motivo real no log do servidor (Vercel) — o usuário vê só a
+    // mensagem amigável, mas aqui dá pra saber se foi áudio, JSON ou schema.
+    console.error("[voz] IA falhou:", r.erro);
     return NextResponse.json(
       { erro: "Não entendi. Tente de novo ou digite." },
       { status: 502 },

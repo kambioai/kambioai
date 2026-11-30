@@ -17,6 +17,7 @@ import {
 import { CartaoLembrete } from "@/components/cartao-confirmacao/cartao-lembrete";
 import { Button } from "@/components/ui/button";
 import { Esqueleto } from "@/components/ui/esqueleto";
+import { blobParaWav } from "@/lib/audio/wav";
 
 interface CartaoVoz {
   placa: string | null;
@@ -80,10 +81,20 @@ export function TelaFalar({ dica }: { dica: string }) {
       };
       mr.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(pedacosRef.current, {
+        setModo("processando");
+        const bruto = new Blob(pedacosRef.current, {
           type: mr.mimeType || "audio/webm",
         });
-        await enviar({ audio: blob });
+        // Converte para WAV limpo (mono 16 kHz) antes de enviar: o .webm do
+        // MediaRecorder não tem cabeçalho de duração e o Gemini trunca áudios
+        // mais longos. Se a conversão falhar, envia o original (não piora nada).
+        let audio = bruto;
+        try {
+          audio = await blobParaWav(bruto);
+        } catch {
+          audio = bruto;
+        }
+        await enviar({ audio });
       };
       gravadorRef.current = mr;
       mr.start();
@@ -108,7 +119,10 @@ export function TelaFalar({ dica }: { dica: string }) {
     setErro(null);
     try {
       const fd = new FormData();
-      if (entrada.audio) fd.append("audio", entrada.audio, "fala.webm");
+      if (entrada.audio) {
+        const ext = entrada.audio.type.includes("wav") ? "wav" : "webm";
+        fd.append("audio", entrada.audio, `fala.${ext}`);
+      }
       if (entrada.texto) fd.append("texto", entrada.texto);
       const res = await fetch("/api/voz", { method: "POST", body: fd });
       const json = await res.json();

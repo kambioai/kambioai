@@ -8,6 +8,11 @@ import { validarRespostaIa, type RespostaIa } from "./schema";
 // O modelo é configurável por env; confirmamos o id exato ao testar com a chave.
 const MODELO = process.env.GEMINI_MODELO ?? "gemini-3.1-flash-lite";
 
+// Teto de tempo por chamada ao Gemini. Com o "pensamento" desligado uma OS
+// falada responde em ~2-4s; 12s é folga de sobra e evita que uma chamada
+// travada pendure a tela (antes chegava a 25s+).
+const TEMPO_LIMITE_MS = 12_000;
+
 export interface UsoIa {
   tokensEntrada: number;
   tokensSaida: number;
@@ -35,17 +40,34 @@ async function gerar(partes: Parte[]): Promise<ResultadoIa> {
     const resp = await ai.models.generateContent({
       model: MODELO,
       contents: [{ role: "user", parts: partes }],
-      config: { responseMimeType: "application/json", temperature: 0 },
+      config: {
+        responseMimeType: "application/json",
+        temperature: 0,
+        // Nossa tarefa é EXTRAIR campos de uma instrução clara, não raciocinar.
+        // Desligar o "pensamento" derruba a latência de áudio longo de ~13s para
+        // ~3s (medido) sem perda de qualidade na extração.
+        thinkingConfig: { thinkingBudget: 0 },
+        abortSignal: AbortSignal.timeout(TEMPO_LIMITE_MS),
+      },
     });
     const texto = resp.text ?? "";
     let bruto: unknown;
     try {
       bruto = JSON.parse(texto);
     } catch {
+      console.error("[ia] resposta não-JSON:", texto.slice(0, 500));
       return { ok: false, erro: "A IA não devolveu JSON válido." };
     }
     const v = validarRespostaIa(bruto);
-    if (!v.ok) return { ok: false, erro: v.erro };
+    if (!v.ok) {
+      console.error(
+        "[ia] JSON fora do schema:",
+        v.erro,
+        "| bruto:",
+        JSON.stringify(bruto).slice(0, 500),
+      );
+      return { ok: false, erro: v.erro };
+    }
     const meta = resp.usageMetadata;
     return {
       ok: true,
@@ -65,7 +87,8 @@ async function gerar(partes: Parte[]): Promise<ResultadoIa> {
   } catch (e) {
     try {
       return await umaTentativa();
-    } catch {
+    } catch (e2) {
+      console.error("[ia] exceção ao chamar o Gemini:", e2 ?? e);
       return {
         ok: false,
         erro: e instanceof Error ? e.message : "Falha ao chamar a IA.",
