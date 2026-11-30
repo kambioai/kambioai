@@ -29,7 +29,13 @@ const veiculo = z
   .object({
     placa: z.string(),
     modelo: z.string().nullable().default(null),
-    confianca: z.number().min(0).max(1).default(0.5),
+    // A IA pode mandar null quando não estima confiança; usa 0.5 como neutro.
+    confianca: z
+      .number()
+      .min(0)
+      .max(1)
+      .nullish()
+      .transform((v) => v ?? 0.5),
   })
   .nullable()
   .default(null);
@@ -41,7 +47,13 @@ const cliente = z
 
 const item = z.object({
   item_id: z.string().nullable().default(null),
-  quantidade: z.number().int().positive().default(1),
+  // A IA às vezes manda null (ex.: "uma pastilha" sem número). Normaliza para 1.
+  quantidade: z
+    .number()
+    .int()
+    .positive()
+    .nullish()
+    .transform((v) => v ?? 1),
   // valores que a pessoa falou, em REAIS (o servidor converte e recalcula).
   custo_avulso: z.number().nonnegative().nullable().default(null),
 });
@@ -55,7 +67,15 @@ const itemFora = z.object({
 const pagamento = z
   .object({
     forma: z.enum(["pix", "dinheiro", "debito", "credito"]),
-    parcelas: z.number().int().positive().default(1),
+    // Débito, pix e dinheiro NÃO têm parcelas: a IA manda null (correto). Antes
+    // o schema exigia número e rejeitava o null, derrubando toda OS que não
+    // fosse crédito parcelado. Normaliza null/ausente para 1 (à vista).
+    parcelas: z
+      .number()
+      .int()
+      .positive()
+      .nullish()
+      .transform((v) => v ?? 1),
   })
   .nullable()
   .default(null);
@@ -72,7 +92,10 @@ const lembrete = z
 
 export const respostaIaSchema = z.object({
   intencao: z.enum(intencoes),
-  transcricao: z.string().default(""),
+  transcricao: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? ""),
   veiculo,
   cliente,
   itens: z.array(item).default([]),

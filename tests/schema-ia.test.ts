@@ -28,6 +28,22 @@ describe("validarRespostaIa", () => {
     }
   });
 
+  it("aceita pagamento sem parcelas (débito/pix/dinheiro mandam null)", () => {
+    const r = validarRespostaIa({
+      intencao: "os_paga",
+      itens: [{ item_id: "pastilha-freio", quantidade: null }],
+      pagamento: { forma: "debito", parcelas: null },
+      veiculo: { placa: "ABC1D23", confianca: null },
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      // null vira padrão: parcelas 1 (à vista), quantidade 1, confiança 0.5
+      expect(r.dados.pagamento?.parcelas).toBe(1);
+      expect(r.dados.itens[0]?.quantidade).toBe(1);
+      expect(r.dados.veiculo?.confianca).toBe(0.5);
+    }
+  });
+
   it("preenche defaults quando campos opcionais faltam", () => {
     const r = validarRespostaIa({ intencao: "pergunta" });
     expect(r.ok).toBe(true);
