@@ -23,7 +23,6 @@ export async function GET() {
     { data: veiculos },
     { data: catalogo },
     { data: ordens },
-    { data: despesas },
     { data: custosFixos },
     { data: taxas },
     { data: fechamentos },
@@ -41,7 +40,6 @@ export async function GET() {
         "status, total, custo_total, taxa, forma_pagamento, parcelas, origem, transcricao, criado_em, os_itens(descricao, quantidade, preco, custo)",
       )
       .order("criado_em", { ascending: false }),
-    sb.from("despesas").select("descricao, valor, categoria, criado_em"),
     sb.from("custos_fixos").select("nome, valor"),
     sb.from("taxas_pagamento").select("forma, parcelas, percentual"),
     sb.from("fechamentos").select("data, valores_informados, diferencas"),
@@ -57,7 +55,6 @@ export async function GET() {
     veiculos: veiculos ?? [],
     catalogo: catalogo ?? [],
     ordens_servico: ordens ?? [],
-    despesas: despesas ?? [],
     custos_fixos: custosFixos ?? [],
     taxas_pagamento: taxas ?? [],
     fechamentos: fechamentos ?? [],

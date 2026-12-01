@@ -134,8 +134,7 @@ Regras gerais:
 | `ordens_servico` | Cada OS | `veiculo_id`, `cliente_id`, `status`, `total`, `custo_total`, `taxa`, `forma_pagamento`, `parcelas`, `autor_id`, `origem` (`voz`\|`manual`), `transcricao`, `empresa_id` |
 | `os_itens` | Itens de cada OS | `os_id`, `item_id` (null se avulso), `descricao`, `quantidade`, `preco`, `custo` |
 | `movimentos_estoque` | Entradas/saídas de estoque | `item_id`, `quantidade`, `motivo` (`venda`\|`compra`\|`ajuste`), `autor_id`, `empresa_id` |
-| `despesas` | Gastos do dia a dia | `descricao`, `valor`, `categoria`, `autor_id`, `empresa_id` |
-| `custos_fixos` | Custos mensais | `nome`, `valor`, `empresa_id` |
+| `custos_fixos` | Custos mensais (único lugar de custos) | `nome`, `valor`, `empresa_id` |
 | `taxas_pagamento` | Taxas da maquininha | `forma`, `parcelas`, `percentual`, `empresa_id` |
 | `fechamentos` | Fechamento de cada dia | `data`, `valores_informados` (jsonb por forma), `diferencas` (jsonb), `autor_id`, `empresa_id` |
 | `lembretes` | Lembretes e retornos de cliente | `texto`, `data_hora`, `veiculo_id` (null se não for retorno), `enviado`, `empresa_id` |
@@ -151,7 +150,7 @@ Regras gerais:
 
 1. Funcionário nunca lê `custo`, `custo_total`, `taxa`, `custos_fixos`, `taxas_pagamento` → acesso só por **views** sem essas colunas.
 2. **OS paga + baixa de estoque + linha de auditoria = uma única transação.** Ou tudo grava, ou nada.
-3. Toda alteração/exclusão em `ordens_servico`, `despesas`, `catalogo_itens` gera linha em `auditoria` por **trigger**.
+3. Toda alteração/exclusão em `ordens_servico` e `catalogo_itens` gera linha em `auditoria` por **trigger**.
 4. Lançamento de dia já fechado só pode ser alterado por quem tem papel de **patrão**.
 5. Preço lançado por **funcionário** é sempre o do catálogo (o servidor ignora valor falado por ele).
 
@@ -299,7 +298,7 @@ erro          #B42318 sobre #FEF3F2
 | Funcionário | Pátio · **Falar** (centro) · Estoque | Ícone de conta no topo → tela Conta |
 | Admin (computador) | Visão geral · Empresas · Planos · Uso da IA · Suporte · Comunicados | — |
 
-Funções do patrão sem botão próprio: Pátio e alertas dentro do Painel; "Editar custos" no cartão Contas do mês; histórico por busca de placa no topo do Painel; despesas/lembretes/perguntas pelo botão Falar.
+Funções do patrão sem botão próprio: Pátio e alertas dentro do Painel; "Editar custos" no cartão Contas do mês; histórico por busca de placa no topo do Painel; lembretes/perguntas pelo botão Falar.
 
 **Regras de UX (valem para toda tela):**
 
@@ -443,7 +442,7 @@ d:\KAMBIOAI\
 
 **Decisões já batidas (não reabrir sem pedir):**
 - **IA de voz**: fica o **Gemini 3.1 Flash-Lite** fazendo transcrição + interpretação (plano A). O plano B (Whisper/Groq) **não entra agora**; o dono testa o produto pronto e troca só se a placa errar muito. Não há fase de "50 áudios antes de programar".
-- **Despesa por funcionário**: **não**. Só o patrão registra despesa. RLS da tabela `despesas` e a checagem de permissão devem bloquear o funcionário.
+- **Despesas**: a feature de despesas foi **removida** (PLAN-2 Fase 6, M2.3). "Contas do mês" (`custos_fixos`) é o único lugar de custos; não há lançamento de despesa por voz nem por tela.
 
 **Fora do MVP (não construir agora):** comissão por funcionário · app nas lojas · consulta de modelo pela placa · nota fiscal · leitura de extrato bancário/maquininha · multi-unidade por empresa · link de avaliação no Google · uso offline.
 

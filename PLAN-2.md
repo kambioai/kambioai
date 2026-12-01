@@ -100,9 +100,9 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 
 # BLOCO 5 — Painel e navegação estrutural
 
-## Fase 6 — Painel: limpeza, filtros e custos
+## Fase 6 — Painel: limpeza, filtros e custos ✅
 - **Branch**: `f2-06-painel-limpeza`
-- **Itens**:
+- **Itens** (todos entregues):
   - **M2.1** — filtros: manter **hoje · ontem · 7 dias · personalizado** (personalizado abre calendário com data de início e fim).
   - **M2.9 (bug)** — ao voltar pro Painel, o filtro deve ficar em **"hoje"** por padrão (hoje volta sempre pra "7 dias").
   - **M2.3** ⚠️ — remover o botão **"lançar despesa"** e todo o fluxo dele; remover o bloco **"despesas"** do topo (mantém os outros 4 + lucro no lugar).
@@ -112,6 +112,8 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
   - **M4.5 (parte)** — remover o bloco **"lembretes"** do Painel (o push nativo entra na Fase 10).
 - **Onde**: `src/app/patrao/painel/page.tsx`, `src/components/filtros-periodo.tsx`, `src/components/despesa-rapida.tsx` (remover), `src/lib/dados/`, nova tela de custos.
 - **Pronto quando**: painel enxuto (sem despesas/serviços/últimos lançamentos/lembretes), filtros novos, "hoje" como padrão, "editar custos" abrindo a tela certa.
+- **Feito**: painel limpo; filtros hoje/ontem/7dias/personalizado com "hoje" padrão; tela de custos (`src/app/patrao/custos/`, `src/components/custos/`, `src/server/custos.ts`); feature de despesas removida do código (migração `0017_remove_despesas.sql` criada, **ainda não aplicada em produção**).
+- **Bônus (causa raiz de M6.1/M7.1)**: `cn()` passou a registrar os tokens de fonte customizados no `tailwind-merge` (`src/lib/utils.ts`), que antes descartava `text-white` dos botões `size="sm"` (texto preto). Corrige o botão da tela de custos **e já resolve** M6.1 ("Convidar") e M7.1 ("Ativar avisos").
 
 ## Fase 7 — Reestruturação de navegação: Fechamento, Estoque, Pátio
 - **Branch**: `f2-07-navegacao-estrutura`
