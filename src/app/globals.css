@@ -51,4 +51,17 @@
       "rlig" 1,
       "calt" 1;
   }
+
+  /* Sem setinhas (spinner) nos inputs numéricos — em TODO o app, inclusive em
+     campos futuros (decisão do dono). O scroll que mudava o valor é barrado em
+     <SemScrollNumero/>. */
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
 }

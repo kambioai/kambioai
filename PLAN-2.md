@@ -87,6 +87,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 
 ## Fase 5 — Estoque: modais e UX
 - **Branch**: `f2-05-estoque-modais`
+- **Status**: ✅ Concluída (01/12/2026) — mesclada na `main`. P3/B3 (trocar de aba fecha o form), M5.1 (edição **no lugar** do item + seletor "Tipo" removido, custo→venda), M5.2 (campos vazios, sem "0"), M5.3 (**modal de confirmação do app** no excluir — componente `ui/modal-confirmacao.tsx` reutilizável, serve pra Fase 11). **Extra (feedback do dono):** removidas as **setinhas (spinner) dos inputs numéricos em todo o app** — CSS global em `globals.css` + `<SemScrollNumero/>` (barra o scroll que mudava o valor), vale pra campos atuais e futuros. Vistoria verde (52 testes).
 - **Itens**:
   - **B3 (P3)** — ao trocar entre abas "produto/serviço", o modal aberto deve **fechar**.
   - **M5.1** — ao clicar "editar" num item lá embaixo, abrir a edição **no lugar/visível** (sem jogar pro topo e obrigar a rolar). Remover o seletor **"tipo" (produto/serviço)** do modal de edição: cada aba já é de um tipo.
@@ -180,7 +181,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 | 2 ✅ | `f2-02-navegacao-rapida` | Navegação instantânea | P4 |
 | 3 ✅ | `f2-03-onboarding-campos` | Onboarding: catálogo/custos/campos | M1, M1.1, M1.2, M1.3, M1.4, M1.5, M1.6, M1.8 + validação custos |
 | 4 ✅ | `f2-04-onboarding-equipe-stripe` | Equipe no onboarding + Stripe extras (sem trial) | M1.7 |
-| 5 | `f2-05-estoque-modais` | Estoque: modais e UX | P3, M5.1, M5.2, M5.3 |
+| 5 ✅ | `f2-05-estoque-modais` | Estoque: modais e UX + sem setinhas | P3, M5.1, M5.2, M5.3 |
 | 6 | `f2-06-painel-limpeza` | Painel: limpeza/filtros/custos | M2.1, M2.2, M2.3, M2.5, M2.7(parte), M2.9, M4.5(parte) |
 | 7 | `f2-07-navegacao-estrutura` | Fechamento/Estoque/Pátio + sino + sidebar | M2.4, M2.6, M2.7, M2.8, #3 |
 | 8 | `f2-08-voz-ux` | Voz: cartão e gravação | M4, M4.1, M4.2, M4.4 |

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ModalConfirmacao } from "@/components/ui/modal-confirmacao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { adicionarItem, atualizarItem, removerItem } from "@/server/catalogo";
@@ -44,11 +45,20 @@ export function GerenciarEstoque({ itens }: { itens: ItemCatalogoMock[] }) {
   const [form, setForm] = useState<Form | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [paraExcluir, setParaExcluir] = useState<ItemCatalogoMock | null>(null);
+  const [excluindo, setExcluindo] = useState(false);
 
   const termo = busca.trim().toLowerCase();
   const lista = itens
     .filter((i) => i.tipo === aba)
     .filter((i) => i.nome.toLowerCase().includes(termo));
+
+  // B3: trocar de aba fecha o formulário aberto.
+  function trocarAba(nova: TipoItem) {
+    setAba(nova);
+    setForm(null);
+    setErro(null);
+  }
 
   function abrirNovo() {
     setErro(null);
@@ -98,9 +108,12 @@ export function GerenciarEstoque({ itens }: { itens: ItemCatalogoMock[] }) {
     router.refresh();
   }
 
-  async function excluir(item: ItemCatalogoMock) {
-    if (!window.confirm(`Excluir "${item.nome}"?`)) return;
-    const r = await removerItem(item.id);
+  async function confirmarExcluir() {
+    if (!paraExcluir) return;
+    setExcluindo(true);
+    const r = await removerItem(paraExcluir.id);
+    setExcluindo(false);
+    setParaExcluir(null);
     if (!r.ok) {
       setErro(r.erro);
       return;
@@ -111,10 +124,10 @@ export function GerenciarEstoque({ itens }: { itens: ItemCatalogoMock[] }) {
   return (
     <div className="space-y-4">
       <div className="flex gap-2" role="tablist" aria-label="Tipo de item">
-        <Aba ativa={aba === "produto"} onClick={() => setAba("produto")}>
+        <Aba ativa={aba === "produto"} onClick={() => trocarAba("produto")}>
           Produtos
         </Aba>
-        <Aba ativa={aba === "servico"} onClick={() => setAba("servico")}>
+        <Aba ativa={aba === "servico"} onClick={() => trocarAba("servico")}>
           Serviços
         </Aba>
       </div>
@@ -145,7 +158,8 @@ export function GerenciarEstoque({ itens }: { itens: ItemCatalogoMock[] }) {
         </p>
       ) : null}
 
-      {form ? (
+      {/* Item novo: formulário no topo (não há item pra editar no lugar). */}
+      {form && form.id === null ? (
         <ItemForm
           form={form}
           salvando={salvando}
@@ -162,16 +176,40 @@ export function GerenciarEstoque({ itens }: { itens: ItemCatalogoMock[] }) {
         />
       ) : (
         <ul className="space-y-3">
-          {lista.map((item) => (
-            <ItemLinha
-              key={item.id}
-              item={item}
-              onEditar={() => abrirEdicao(item)}
-              onExcluir={() => excluir(item)}
-            />
-          ))}
+          {lista.map((item) =>
+            form?.id === item.id ? (
+              // M5.1: edição NO LUGAR do item (sem jogar pro topo).
+              <li key={item.id}>
+                <ItemForm
+                  form={form}
+                  salvando={salvando}
+                  onChange={setForm}
+                  onSalvar={salvar}
+                  onCancelar={() => setForm(null)}
+                />
+              </li>
+            ) : (
+              <ItemLinha
+                key={item.id}
+                item={item}
+                onEditar={() => abrirEdicao(item)}
+                onExcluir={() => setParaExcluir(item)}
+              />
+            ),
+          )}
         </ul>
       )}
+
+      <ModalConfirmacao
+        aberto={paraExcluir !== null}
+        titulo="Excluir item?"
+        mensagem={`"${paraExcluir?.nome ?? ""}" será removido do catálogo. Essa ação não dá pra desfazer.`}
+        textoConfirmar="Excluir"
+        perigo
+        ocupado={excluindo}
+        onConfirmar={confirmarExcluir}
+        onCancelar={() => setParaExcluir(null)}
+      />
     </div>
   );
 }
@@ -271,25 +309,8 @@ function ItemForm({
           className={entrada}
         />
       </Rotulo>
+      {/* M5.1: sem seletor "Tipo" — a aba já define se é produto ou serviço. */}
       <div className="grid grid-cols-2 gap-3">
-        <Rotulo texto="Tipo">
-          <select
-            value={form.tipo}
-            onChange={(e) =>
-              onChange({ ...form, tipo: e.target.value as TipoItem })
-            }
-            className={entrada}
-          >
-            <option value="produto">Produto</option>
-            <option value="servico">Serviço</option>
-          </select>
-        </Rotulo>
-        <Rotulo texto="Preço de venda (R$)">
-          <EntradaReais
-            centavos={form.precoCentavos}
-            onChange={(c) => onChange({ ...form, precoCentavos: c })}
-          />
-        </Rotulo>
         {ehProduto ? (
           <>
             <Rotulo texto="Custo (R$)">
@@ -298,21 +319,33 @@ function ItemForm({
                 onChange={(c) => onChange({ ...form, custoCentavos: c })}
               />
             </Rotulo>
-            <div />
+            <Rotulo texto="Preço de venda (R$)">
+              <EntradaReais
+                centavos={form.precoCentavos}
+                onChange={(c) => onChange({ ...form, precoCentavos: c })}
+              />
+            </Rotulo>
             <Rotulo texto="Estoque atual">
               <EntradaInteiro
                 valor={form.estoque}
                 onChange={(v) => onChange({ ...form, estoque: v })}
               />
             </Rotulo>
-            <Rotulo texto="Mínimo">
+            <Rotulo texto="Avisar reposição em">
               <EntradaInteiro
                 valor={form.estoqueMinimo}
                 onChange={(v) => onChange({ ...form, estoqueMinimo: v })}
               />
             </Rotulo>
           </>
-        ) : null}
+        ) : (
+          <Rotulo texto="Preço de venda (R$)">
+            <EntradaReais
+              centavos={form.precoCentavos}
+              onChange={(c) => onChange({ ...form, precoCentavos: c })}
+            />
+          </Rotulo>
+        )}
       </div>
       {form.tipo === "servico" ? (
         <Rotulo texto="Descrição do serviço (opcional)">
@@ -366,7 +399,7 @@ function EntradaReais({
       min={0}
       step="0.01"
       inputMode="decimal"
-      value={Number.isFinite(centavos) ? centavos / 100 : 0}
+      value={centavos > 0 ? centavos / 100 : ""}
       onChange={(e) =>
         onChange(Math.round((parseFloat(e.target.value) || 0) * 100))
       }
@@ -389,7 +422,7 @@ function EntradaInteiro({
       min={0}
       step="1"
       inputMode="numeric"
-      value={valor}
+      value={valor > 0 ? valor : ""}
       onChange={(e) =>
         onChange(Math.max(0, Math.floor(Number(e.target.value) || 0)))
       }
