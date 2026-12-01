@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Link2, UserPlus, X } from "lucide-react";
+import { Check, Copy, Link2, Lock, UserPlus, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Cartao } from "@/components/ui/cartao";
@@ -12,15 +12,19 @@ import {
   criarConvite,
   definirAtivoFuncionario,
 } from "@/server/equipe";
+import { atualizarParaPro } from "@/server/assinatura";
 import type { ConvitePendente, FuncionarioResumo } from "@/lib/dados";
+import type { Plano } from "@/lib/stripe/planos";
 
 /** Gestão da equipe: convidar por link, cancelar convite, ativar/desativar. */
 export function GerenciarEquipe({
   funcionarios,
   convites,
+  plano,
 }: {
   funcionarios: FuncionarioResumo[];
   convites: ConvitePendente[];
+  plano: Plano;
 }) {
   const router = useRouter();
   const [abrindo, setAbrindo] = useState(false);
@@ -28,6 +32,18 @@ export function GerenciarEquipe({
   const [email, setEmail] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+
+  async function upgradePro() {
+    setErro(null);
+    setOcupado(true);
+    const r = await atualizarParaPro();
+    setOcupado(false);
+    if (!r.ok) {
+      setErro(r.erro);
+      return;
+    }
+    router.refresh();
+  }
 
   async function enviarConvite() {
     setErro(null);
@@ -56,6 +72,60 @@ export function GerenciarEquipe({
   }
 
   const temConteudo = funcionarios.length > 0 || convites.length > 0;
+
+  // Plano Básico: equipe bloqueada, com upgrade pro PRO (PLAN-2 Fase 4).
+  if (plano === "basico") {
+    return (
+      <section className="space-y-5">
+        <h1 className="font-grotesk text-titulo font-bold text-principal">
+          Equipe
+        </h1>
+        {erro ? (
+          <p className="rounded-xl bg-erro-fundo px-3 py-2 text-legenda text-erro">
+            {erro}
+          </p>
+        ) : null}
+        <Cartao className="space-y-3 text-center">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-fundo text-texto-secundario">
+            <Lock className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <p className="font-grotesk text-titulo font-bold text-principal">
+            Equipe é do plano PRO
+          </p>
+          <p className="text-corpo text-texto-secundario">
+            Cada funcionário registra OS por voz e nunca vê custo nem lucro. Para
+            ter equipe, assine o PRO.
+          </p>
+          <ul className="space-y-1.5 text-left">
+            {[
+              "2 funcionários inclusos",
+              "Funcionário a mais por R$ 29,90/mês",
+              "Convite por link e por e-mail",
+            ].map((it) => (
+              <li
+                key={it}
+                className="flex items-start gap-2 text-corpo text-texto"
+              >
+                <Check
+                  className="mt-0.5 h-5 w-5 shrink-0 text-confirmado"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+                {it}
+              </li>
+            ))}
+          </ul>
+          <Button className="w-full" onClick={upgradePro} disabled={ocupado}>
+            {ocupado ? "Atualizando..." : "Assine o PRO para liberar"}
+          </Button>
+          <p className="text-legenda text-texto-secundario">
+            A troca é proporcional, cobrada no cartão já cadastrado. Você vira PRO
+            na hora.
+          </p>
+        </Cartao>
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-5">

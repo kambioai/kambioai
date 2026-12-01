@@ -3,27 +3,60 @@ import { redirect } from "next/navigation";
 import { CascaAuth } from "@/components/auth/casca-auth";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { membroAtual } from "@/lib/permissoes";
+import { confirmarCheckoutOnboarding } from "@/server/assinatura";
+import type { Plano } from "@/lib/stripe/planos";
 import { criarClienteServidor } from "@/lib/supabase/server";
 
-// Onboarding real do patrão (CLAUDE.md §5b): cria a própria oficina e configura
-// catálogo/estoque/custos/taxas. Se já concluiu, vai direto pro painel.
-export default async function Comecar() {
+// Onboarding do patrão (CLAUDE.md §5b + PLAN-2 Fase 4): criar a própria oficina,
+// ASSINAR (sem acesso grátis) e configurar catálogo/estoque/custos/equipe. O
+// wizard retoma no passo certo (prop `inicio`), inclusive depois de voltar do
+// Checkout do Stripe.
+export default async function Comecar({
+  searchParams,
+}: {
+  searchParams: Promise<{ session_id?: string }>;
+}) {
   const sb = await criarClienteServidor();
   const {
     data: { user },
   } = await sb.auth.getUser();
   if (!user) redirect("/entrar");
 
-  // Funcionário não configura oficina: vai direto pro Pátio.
   const membro = await membroAtual();
   if (membro?.papel === "funcionario") redirect("/funcionario/patio");
 
+  // Sem vínculo = conta nova que ainda não criou a oficina → começa no passo 0.
+  if (!membro) {
+    return (
+      <CascaAuth
+        titulo="Vamos configurar sua oficina"
+        subtitulo="Poucos passos e você já registra a primeira venda."
+        largura="larga"
+      >
+        <OnboardingWizard inicio={0} plano="basico" />
+      </CascaAuth>
+    );
+  }
+
+  // Voltou do Checkout do Stripe: confirma o pagamento na hora (o webhook pode
+  // chegar depois do redirect).
+  const sp = await searchParams;
+  if (sp.session_id) {
+    await confirmarCheckoutOnboarding(sp.session_id);
+  }
+
   const { data: emp } = await sb
     .from("empresas")
-    .select("onboarding_completo")
-    .limit(1)
+    .select("status_assinatura, plano, onboarding_completo")
+    .eq("id", membro.empresaId)
     .maybeSingle();
-  if (emp?.onboarding_completo) redirect("/patrao/painel");
+
+  const ativa = emp?.status_assinatura === "ativa";
+  if (emp?.onboarding_completo && ativa) redirect("/patrao/painel");
+
+  // Sem assinatura ativa → passo de plano (1). Com assinatura → catálogo (2).
+  const inicio = ativa ? 2 : 1;
+  const plano = ((emp?.plano as Plano | null) ?? "basico") satisfies Plano;
 
   return (
     <CascaAuth
@@ -31,7 +64,7 @@ export default async function Comecar() {
       subtitulo="Poucos passos e você já registra a primeira venda."
       largura="larga"
     >
-      <OnboardingWizard />
+      <OnboardingWizard inicio={inicio} plano={plano} />
     </CascaAuth>
   );
 }

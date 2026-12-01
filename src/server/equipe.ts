@@ -48,6 +48,20 @@ export async function criarConvite(
   const empresaId = await empresaDoUsuario(sb);
   if (!empresaId) return { ok: false, erro: "Oficina não encontrada." };
 
+  // Funcionário é do plano PRO. No Básico, convidar é bloqueado (a tela mostra o
+  // upgrade) — assim não há troca de plano "silenciosa" ao convidar.
+  const { data: empPlano } = await sb
+    .from("empresas")
+    .select("plano")
+    .eq("id", empresaId)
+    .maybeSingle();
+  if (empPlano?.plano !== "pro") {
+    return {
+      ok: false,
+      erro: "Funcionários são do plano PRO. Faça o upgrade para convidar.",
+    };
+  }
+
   const {
     data: { user },
   } = await sb.auth.getUser();
@@ -82,6 +96,9 @@ export async function criarConvite(
     });
   }
 
+  // O convite já conta como "vaga": ajusta a assinatura (Básico↔PRO e extras).
+  await sincronizarAssinaturaFuncionarios(empresaId);
+
   return { ok: true, token };
 }
 
@@ -91,8 +108,18 @@ export async function cancelarConvite(id: string): Promise<Resultado> {
     return { ok: false, erro: "Convite inválido." };
 
   const sb = await criarClienteServidor();
+  const { data: conv } = await sb
+    .from("convites")
+    .select("empresa_id")
+    .eq("id", id)
+    .maybeSingle();
   const { error } = await sb.from("convites").delete().eq("id", id).eq("usado", false);
   if (error) return { ok: false, erro: "Não consegui cancelar o convite." };
+
+  // Cancelar o convite libera a vaga: baixa a assinatura.
+  if (conv?.empresa_id) {
+    await sincronizarAssinaturaFuncionarios(conv.empresa_id);
+  }
   return { ok: true };
 }
 
