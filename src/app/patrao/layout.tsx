@@ -30,6 +30,9 @@ export default async function LayoutPatrao({
     .maybeSingle();
 
   if (!emp || !emp.onboarding_completo) redirect("/comecar");
+  // Sem acesso grátis (PLAN-2 Fase 4): status `teste` = ainda não assinou →
+  // volta pro onboarding pra escolher o plano e pagar.
+  if (emp.status_assinatura === "teste") redirect("/comecar");
 
   const status = emp.status_assinatura as StatusAssinatura;
   const nivel = nivelAcesso(status, emp.inadimplente_desde);

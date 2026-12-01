@@ -70,6 +70,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 
 ## Fase 4 — Onboarding: equipe + Stripe (funcionário extra)
 - **Branch**: `f2-04-onboarding-equipe-stripe`
+- **Status**: ✅ Concluída (01/12/2026) — mesclada na `main`. **Sem teste grátis:** o patrão escolhe e paga o plano (Checkout real) no onboarding, logo após criar a empresa; sem assinatura ativa, não há acesso (gating no `/comecar` e no `patrao/layout`). Fluxo: conta → empresa → **escolher plano + pagar** → catálogo → estoque → custos → equipe → pronto; o wizard retoma no passo certo (prop `inicio`) e confirma o pagamento no retorno do Checkout (`session_id`, independe do webhook). **Equipe ligada ao plano** no onboarding **e** na seção Equipe: Básico = bloqueado + upgrade pro PRO (`atualizarParaPro`, proporcional); PRO = 2 inclusos + extras a R$ 29,90. **Cobrança por vagas** (ativos + convites pendentes): convidar o 3º já cobra, cancelar baixa — `criarConvite`/`cancelarConvite` sincronizam; `criarConvite` recusa no Básico (sem upgrade silencioso). Produtos do Stripe já existiam (teste). Teste `planos.test.ts` (5/10 funcionários). Vistoria verde (52 testes). *(Rota `/escolher-plano` ficou órfã.)*
 - **Itens**:
   - **M1.7** — passo "convidar equipe" ligado ao plano:
     - **Básico**: tela bloqueada com "Assine o PRO para liberar" + botão de upgrade + botões de continuar.
@@ -178,7 +179,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 | 1 ✅ | `f2-01-sessao-login` | Login/sessão quebrados | P1, P2(bug) |
 | 2 ✅ | `f2-02-navegacao-rapida` | Navegação instantânea | P4 |
 | 3 ✅ | `f2-03-onboarding-campos` | Onboarding: catálogo/custos/campos | M1, M1.1, M1.2, M1.3, M1.4, M1.5, M1.6, M1.8 + validação custos |
-| 4 | `f2-04-onboarding-equipe-stripe` | Equipe no onboarding + Stripe extras | M1.7 |
+| 4 ✅ | `f2-04-onboarding-equipe-stripe` | Equipe no onboarding + Stripe extras (sem trial) | M1.7 |
 | 5 | `f2-05-estoque-modais` | Estoque: modais e UX | P3, M5.1, M5.2, M5.3 |
 | 6 | `f2-06-painel-limpeza` | Painel: limpeza/filtros/custos | M2.1, M2.2, M2.3, M2.5, M2.7(parte), M2.9, M4.5(parte) |
 | 7 | `f2-07-navegacao-estrutura` | Fechamento/Estoque/Pátio + sino + sidebar | M2.4, M2.6, M2.7, M2.8, #3 |

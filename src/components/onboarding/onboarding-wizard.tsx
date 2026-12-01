@@ -1,14 +1,23 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Plus, Trash2, UserPlus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { custosFixosPadrao } from "@/lib/onboarding/modelos-catalogo";
 import { rotuloSegmento } from "@/lib/rotulos";
 import { criarEmpresa, salvarConfiguracaoInicial } from "@/server/onboarding";
+import { atualizarParaPro, criarAssinatura } from "@/server/assinatura";
+import { criarConvite } from "@/server/equipe";
+import { PRECOS, type Plano } from "@/lib/stripe/planos";
 import type { Segmento } from "@/types";
+
+interface FuncionarioEditavel {
+  chave: string;
+  nome: string;
+  email: string;
+}
 
 interface ItemEditavel {
   chave: string;
@@ -29,6 +38,7 @@ interface CustoEditavel {
 
 const PASSOS = [
   "Sua empresa",
+  "Escolher plano",
   "Catálogo",
   "Estoque",
   "Custos e taxas",
@@ -38,12 +48,19 @@ const PASSOS = [
 
 const SEGMENTOS = Object.keys(rotuloSegmento) as Segmento[];
 const MAX_PARCELAS = 12;
+const INCLUSOS_PRO = 2; // funcionários inclusos no PRO
 
 let contador = 0;
 const novaChave = () => `k${contador++}`;
 
-export function OnboardingWizard() {
-  const [passo, setPasso] = useState(0);
+export function OnboardingWizard({
+  inicio,
+  plano,
+}: {
+  inicio: number;
+  plano: Plano;
+}) {
+  const [passo, setPasso] = useState(inicio);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   // Validação do passo "Custos e taxas": só marca os campos em vermelho depois
@@ -70,13 +87,20 @@ export function OnboardingWizard() {
     return arr;
   });
 
+  // Passo 5 — equipe. `planoLocal` pode virar "pro" se o patrão fizer upgrade.
+  const [planoLocal, setPlanoLocal] = useState<Plano>(plano);
+  const [funcionarios, setFuncionarios] = useState<FuncionarioEditavel[]>([]);
+  const [equipeMsg, setEquipeMsg] = useState<string | null>(null);
+
   const total = PASSOS.length;
   const progresso = Math.round(((passo + 1) / total) * 100);
 
   function voltar() {
     setErro(null);
     setTentouCustos(false);
-    setPasso((p) => Math.max(p - 1, 0));
+    // Não volta antes do passo em que o onboarding retomou (empresa/plano já
+    // feitos não dá pra desfazer).
+    setPasso((p) => Math.max(p - 1, inicio));
   }
 
   // Um custo só vale se tiver nome E valor. Campo em branco = inválido.
@@ -99,7 +123,7 @@ export function OnboardingWizard() {
       return;
     }
     setTentouCustos(false);
-    setPasso(4);
+    setPasso(5); // vai para o passo de equipe
   }
 
   async function concluirEmpresa() {
@@ -203,7 +227,77 @@ export function OnboardingWizard() {
       return;
     }
     setErro(null);
-    setPasso(2); // vai para o estoque
+    setPasso(3); // vai para o estoque
+  }
+
+  // ----- passo 1: escolher plano (assina de verdade no Stripe) -----
+  async function assinarPlano(p: Plano) {
+    setErro(null);
+    setOcupado(true);
+    const r = await criarAssinatura({ plano: p, retorno: "/comecar" });
+    if (!r.ok) {
+      setOcupado(false);
+      setErro(r.erro);
+      return;
+    }
+    // Vai pro Checkout do Stripe; volta pra /comecar já ativo.
+    window.location.assign(r.url);
+  }
+
+  // ----- passo 5: equipe -----
+  async function fazerUpgradePro() {
+    setErro(null);
+    setOcupado(true);
+    const r = await atualizarParaPro();
+    setOcupado(false);
+    if (!r.ok) {
+      setErro(r.erro);
+      return;
+    }
+    setPlanoLocal("pro");
+  }
+
+  function adicionarFuncionario() {
+    setFuncionarios((l) => [
+      ...l,
+      { chave: novaChave(), nome: "", email: "" },
+    ]);
+  }
+  function atualizarFuncionario(
+    chave: string,
+    campo: "nome" | "email",
+    valor: string,
+  ) {
+    setFuncionarios((l) =>
+      l.map((f) => (f.chave === chave ? { ...f, [campo]: valor } : f)),
+    );
+  }
+  function removerFuncionario(chave: string) {
+    setFuncionarios((l) => l.filter((f) => f.chave !== chave));
+  }
+
+  const funcsPreenchidos = funcionarios.filter((f) => f.nome.trim() !== "");
+  const extras = Math.max(0, funcsPreenchidos.length - INCLUSOS_PRO);
+
+  async function concluirEquipe() {
+    setErro(null);
+    setOcupado(true);
+    let enviados = 0;
+    for (const f of funcsPreenchidos) {
+      const r = await criarConvite({ nome: f.nome.trim(), email: f.email.trim() });
+      if (r.ok) enviados += 1;
+    }
+    setOcupado(false);
+    if (funcsPreenchidos.length > 0 && enviados === 0) {
+      setErro("Não consegui enviar os convites. Tente de novo.");
+      return;
+    }
+    setEquipeMsg(
+      enviados > 0
+        ? `${enviados} convite(s) enviado(s). Quando aceitarem, entram na sua equipe.`
+        : null,
+    );
+    setPasso(6); // vai para a primeira venda
   }
 
   const produtos = itens.filter((i) => i.tipo === "produto");
@@ -277,8 +371,44 @@ export function OnboardingWizard() {
         </div>
       ) : null}
 
-      {/* Passo 1 — catálogo (obrigatório) */}
+      {/* Passo 1 — escolher plano (assina de verdade no Stripe) */}
       {passo === 1 ? (
+        <div className="space-y-4">
+          <p className="text-corpo text-texto-secundario">
+            Escolha seu plano para liberar o Kambio. A cobrança é no cartão e
+            você pode trocar de plano depois.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <PlanoCard
+              nome="Básico"
+              precoCentavos={PRECOS.basico}
+              itens={[
+                "Registro por voz ilimitado",
+                "Painel, estoque, fechamento e histórico",
+                "Alertas de estoque e retorno",
+              ]}
+              destaque={false}
+              ocupado={ocupado}
+              onAssinar={() => assinarPlano("basico")}
+            />
+            <PlanoCard
+              nome="PRO"
+              precoCentavos={PRECOS.pro}
+              itens={[
+                "Tudo do Básico",
+                "2 funcionários inclusos",
+                "Funcionário a mais por R$ 29,90/mês",
+              ]}
+              destaque
+              ocupado={ocupado}
+              onAssinar={() => assinarPlano("pro")}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {/* Passo 2 — catálogo (obrigatório) */}
+      {passo === 2 ? (
         <div className="space-y-4">
           <p className="text-corpo text-texto-secundario">
             Cadastre os produtos e serviços que você usa. Dá pra completar ou
@@ -377,8 +507,8 @@ export function OnboardingWizard() {
         </div>
       ) : null}
 
-      {/* Passo 2 — estoque (pode fazer depois) */}
-      {passo === 2 ? (
+      {/* Passo 3 — estoque (pode fazer depois) */}
+      {passo === 3 ? (
         <div className="space-y-4">
           <p className="text-corpo text-texto-secundario">
             Quanto você tem hoje de cada produto e a partir de quanto quer ser
@@ -420,8 +550,8 @@ export function OnboardingWizard() {
         </div>
       ) : null}
 
-      {/* Passo 3 — custos e taxas (obrigatório) */}
-      {passo === 3 ? (
+      {/* Passo 4 — custos e taxas (obrigatório) */}
+      {passo === 4 ? (
         <div className="space-y-6">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3">
@@ -559,19 +689,116 @@ export function OnboardingWizard() {
         </div>
       ) : null}
 
-      {/* Passo 4 — convidar */}
-      {passo === 4 ? (
-        <div className="space-y-3">
-          <p className="text-corpo text-texto-secundario">
-            Depois você convida sua equipe pela tela <strong>Equipe</strong>.
-            Cada funcionário registra serviço por voz, mas não vê dinheiro.
-          </p>
-        </div>
+      {/* Passo 5 — convidar equipe (ligado ao plano) */}
+      {passo === 5 ? (
+        planoLocal === "basico" ? (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-linha bg-fundo p-4">
+              <p className="font-grotesk font-bold text-principal">
+                Equipe é do plano PRO
+              </p>
+              <p className="mt-1 text-corpo text-texto-secundario">
+                No PRO você tem 2 funcionários inclusos e pode adicionar mais por
+                R$ 29,90/mês cada. No Básico, você registra sozinho.
+              </p>
+              <Button
+                className="mt-3"
+                onClick={fazerUpgradePro}
+                disabled={ocupado}
+              >
+                {ocupado ? "Atualizando..." : "Assine o PRO para liberar"}
+              </Button>
+            </div>
+            <p className="text-legenda text-texto-secundario">
+              Você também pode pular e convidar a equipe depois pela tela Equipe.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-corpo text-texto-secundario">
+              Seu plano PRO inclui{" "}
+              <strong className="text-texto">2 funcionários</strong>. A partir do
+              3º, cada um custa R$ 29,90/mês.
+            </p>
+            <Button
+              variant="secundario"
+              size="sm"
+              onClick={adicionarFuncionario}
+            >
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              Adicionar funcionário
+            </Button>
+            <ul className="space-y-3">
+              {funcionarios.map((f, i) => (
+                <li
+                  key={f.chave}
+                  className="space-y-2 rounded-2xl border border-linha bg-superficie p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-legenda font-medium text-texto">
+                      Funcionário {i + 1}
+                      {i < INCLUSOS_PRO ? " — incluso no plano" : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removerFuncionario(f.chave)}
+                      aria-label="Remover funcionário"
+                      className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-texto-secundario outline-none hover:bg-fundo hover:text-erro focus-visible:ring-2 focus-visible:ring-principal"
+                    >
+                      <Trash2 className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <input
+                    value={f.nome}
+                    onChange={(e) =>
+                      atualizarFuncionario(f.chave, "nome", e.target.value)
+                    }
+                    placeholder="Nome do funcionário"
+                    aria-label="Nome do funcionário"
+                    className="h-12 w-full rounded-xl border border-linha bg-superficie px-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal"
+                  />
+                  <input
+                    value={f.email}
+                    onChange={(e) =>
+                      atualizarFuncionario(f.chave, "email", e.target.value)
+                    }
+                    type="email"
+                    placeholder="E-mail (pra enviar o convite)"
+                    aria-label="E-mail do funcionário"
+                    className="h-12 w-full rounded-xl border border-linha bg-superficie px-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal"
+                  />
+                  {i >= INCLUSOS_PRO ? (
+                    <p className="text-legenda text-atencao">
+                      Investimento por funcionário: R$ 29,90/mês
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {extras > 0 ? (
+              <p className="text-legenda text-texto-secundario">
+                {extras} funcionário(s) além dos 2 inclusos:{" "}
+                <strong className="text-texto">
+                  + {(extras * (PRECOS.funcionarioAdicional / 100))
+                    .toFixed(2)
+                    .replace(".", ",")}{" "}
+                  por mês
+                </strong>{" "}
+                — já entra na sua assinatura ao enviar o convite.
+              </p>
+            ) : null}
+          </div>
+        )
       ) : null}
 
-      {/* Passo 5 — primeira venda */}
-      {passo === 5 ? (
+      {/* Passo 6 — primeira venda */}
+      {passo === 6 ? (
         <div className="flex flex-col items-center gap-5 text-center">
+          {equipeMsg ? (
+            <p className="w-full rounded-xl bg-confirmado/10 px-3 py-2 text-legenda text-confirmado">
+              {equipeMsg}
+            </p>
+          ) : null}
           <p className="max-w-sm text-corpo text-texto-secundario">
             Tudo pronto! Salve e registre sua primeira venda agora mesmo, clique
             em “Salvar e ir para o painel”.
@@ -592,13 +819,25 @@ export function OnboardingWizard() {
         </button>
 
         <div className="flex items-center gap-2">
-          {passo === 2 ? (
+          {passo === 3 ? (
             <Button
               variant="secundario"
-              onClick={() => setPasso(3)}
+              onClick={() => setPasso(4)}
               disabled={ocupado}
             >
               Fazer depois
+            </Button>
+          ) : null}
+          {passo === 5 ? (
+            <Button
+              variant="secundario"
+              onClick={() => {
+                setEquipeMsg(null);
+                setPasso(6);
+              }}
+              disabled={ocupado}
+            >
+              Pular
             </Button>
           ) : null}
 
@@ -606,11 +845,11 @@ export function OnboardingWizard() {
             <Button onClick={concluirEmpresa} disabled={ocupado}>
               {ocupado ? "Criando..." : "Continuar"}
             </Button>
-          ) : passo === 1 ? (
+          ) : passo === 1 ? null : passo === 2 ? (
             <Button onClick={avancarCatalogo} disabled={ocupado}>
               Continuar
             </Button>
-          ) : passo === 3 ? (
+          ) : passo === 4 ? (
             <Button
               onClick={avancarCustos}
               disabled={ocupado}
@@ -622,13 +861,22 @@ export function OnboardingWizard() {
             >
               Continuar
             </Button>
-          ) : passo < total - 1 ? (
-            <Button onClick={() => setPasso((pp) => pp + 1)} disabled={ocupado}>
-              Continuar
+          ) : passo === 5 ? (
+            <Button
+              onClick={() =>
+                planoLocal === "pro" ? concluirEquipe() : setPasso(6)
+              }
+              disabled={ocupado}
+            >
+              {ocupado ? "Enviando..." : "Continuar"}
             </Button>
-          ) : (
+          ) : passo === 6 ? (
             <Button onClick={concluir} disabled={ocupado}>
               {ocupado ? "Salvando..." : "Salvar e ir para o painel"}
+            </Button>
+          ) : (
+            <Button onClick={() => setPasso((pp) => pp + 1)} disabled={ocupado}>
+              Continuar
             </Button>
           )}
         </div>
@@ -646,6 +894,74 @@ function Campo({ label, children }: { label: string; children: ReactNode }) {
       <span className="block text-legenda font-medium text-texto">{label}</span>
       {children}
     </label>
+  );
+}
+
+function PlanoCard({
+  nome,
+  precoCentavos,
+  itens,
+  destaque,
+  ocupado,
+  onAssinar,
+}: {
+  nome: string;
+  precoCentavos: number;
+  itens: string[];
+  destaque: boolean;
+  ocupado: boolean;
+  onAssinar: () => void;
+}) {
+  return (
+    <div
+      className={
+        destaque
+          ? "rounded-2xl border-2 border-principal bg-superficie p-4"
+          : "rounded-2xl border border-linha bg-superficie p-4"
+      }
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-grotesk text-corpo font-bold text-principal">
+          Kambio {nome}
+        </h3>
+        {destaque ? (
+          <span className="rounded-full bg-destaque px-2 py-0.5 text-legenda font-medium text-white">
+            Popular
+          </span>
+        ) : null}
+      </div>
+      <p className="mt-1">
+        <ValorReais
+          centavos={precoCentavos}
+          tamanho="titulo"
+          className="text-texto"
+        />
+        <span className="text-corpo text-texto-secundario">/mês</span>
+      </p>
+      <ul className="mt-3 space-y-1.5">
+        {itens.map((it) => (
+          <li
+            key={it}
+            className="flex items-start gap-2 text-legenda text-texto"
+          >
+            <Check
+              className="mt-0.5 h-4 w-4 shrink-0 text-confirmado"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+            {it}
+          </li>
+        ))}
+      </ul>
+      <Button
+        className="mt-4 w-full"
+        variant={destaque ? "principal" : "secundario"}
+        onClick={onAssinar}
+        disabled={ocupado}
+      >
+        {ocupado ? "Abrindo..." : `Assinar o ${nome}`}
+      </Button>
+    </div>
   );
 }
 

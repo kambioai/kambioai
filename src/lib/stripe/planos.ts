@@ -41,6 +41,19 @@ export interface ItemAssinatura {
   quantity: number;
 }
 
+/**
+ * Itens de linha para um plano ESCOLHIDO no onboarding (Básico ou PRO), sem
+ * adicionais ainda (os funcionários extras entram depois, no passo de equipe).
+ */
+export function itensDoPlano(plano: Plano): ItemAssinatura[] {
+  if (plano === "pro") {
+    const p = pricePro();
+    return p ? [{ price: p, quantity: 1 }] : [];
+  }
+  const p = priceBasico();
+  return p ? [{ price: p, quantity: 1 }] : [];
+}
+
 /** Itens de linha da assinatura para um dado nº de funcionários ativos. */
 export function itensAssinatura(ativos: number): ItemAssinatura[] {
   const plano = planoPorFuncionarios(ativos);
