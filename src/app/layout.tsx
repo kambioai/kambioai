@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 
 import { RegistrarSW } from "@/components/registrar-sw";
+import { SemScrollNumero } from "@/components/sem-scroll-numero";
 import "./globals.css";
 
 const inter = Inter({
@@ -57,6 +58,7 @@ export default function RootLayout({
       >
         {children}
         <RegistrarSW />
+        <SemScrollNumero />
       </body>
     </html>
   );
