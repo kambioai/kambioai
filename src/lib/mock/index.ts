@@ -25,6 +25,7 @@ export interface ItemCatalogoMock {
   precoCentavos: number;
   estoque: number;
   estoqueMinimo: number;
+  descricao?: string | null;
 }
 
 export const catalogoMock: ItemCatalogoMock[] = [

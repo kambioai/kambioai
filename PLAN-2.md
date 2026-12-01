@@ -55,6 +55,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 
 ## Fase 3 — Onboarding: catálogo, custos e campos
 - **Branch**: `f2-03-onboarding-campos`
+- **Status**: ✅ Concluída (01/12/2026) — mesclada na `main`. M1 (texto removido), M1.1 (sem catálogo pré-pronto — só botão Adicionar), M1.2 (custo/venda vazios), M1.3 (custo antes de venda), M1.4 (**descrição do serviço** no onboarding e no Estoque — migração `0016_catalogo_descricao.sql` **aplicada em produção**), M1.5 (estoque vazio + "Avisar reposição quando chegar a:"), M1.6 (custos/taxas vazios), M1.8 (texto "Fase 10" removido). **Extra (feedback do dono):** validação do passo "Custos e taxas" — "Continuar" bloqueado + vermelho + rola/destaca o campo em branco se algum custo estiver incompleto. Taxas deixadas livres (0% = sem taxa). Vistoria verde (48 testes).
 - **Itens**:
   - **M1** — remover o texto "Pelo segmento a gente já traz um catálogo pronto…" na tela "sua empresa".
   - **M1.1** ⚠️ — não exibir catálogo pré-pronto de nenhum nicho; só o botão de adicionar item.
@@ -176,7 +177,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 | --- | --- | --- | --- |
 | 1 ✅ | `f2-01-sessao-login` | Login/sessão quebrados | P1, P2(bug) |
 | 2 ✅ | `f2-02-navegacao-rapida` | Navegação instantânea | P4 |
-| 3 | `f2-03-onboarding-campos` | Onboarding: catálogo/custos/campos | M1, M1.1, M1.2, M1.3, M1.4, M1.5, M1.6, M1.8 |
+| 3 ✅ | `f2-03-onboarding-campos` | Onboarding: catálogo/custos/campos | M1, M1.1, M1.2, M1.3, M1.4, M1.5, M1.6, M1.8 + validação custos |
 | 4 | `f2-04-onboarding-equipe-stripe` | Equipe no onboarding + Stripe extras | M1.7 |
 | 5 | `f2-05-estoque-modais` | Estoque: modais e UX | P3, M5.1, M5.2, M5.3 |
 | 6 | `f2-06-painel-limpeza` | Painel: limpeza/filtros/custos | M2.1, M2.2, M2.3, M2.5, M2.7(parte), M2.9, M4.5(parte) |

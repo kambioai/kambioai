@@ -81,7 +81,7 @@ export async function listarCatalogo(): Promise<ItemCatalogoMock[]> {
   const sb = await criarClienteServidor();
   const { data } = await sb
     .from("catalogo_itens")
-    .select("id, nome, tipo, custo, preco, estoque, estoque_minimo")
+    .select("id, nome, tipo, custo, preco, estoque, estoque_minimo, descricao")
     .order("nome");
   return (data ?? []).map((i) => ({
     id: i.id,
@@ -91,6 +91,7 @@ export async function listarCatalogo(): Promise<ItemCatalogoMock[]> {
     precoCentavos: i.preco,
     estoque: i.estoque,
     estoqueMinimo: i.estoque_minimo,
+    descricao: i.descricao,
   }));
 }
 

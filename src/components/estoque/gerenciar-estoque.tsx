@@ -20,6 +20,7 @@ interface Form {
   custoCentavos: number;
   estoque: number;
   estoqueMinimo: number;
+  descricao: string;
 }
 
 function formVazio(tipo: TipoItem): Form {
@@ -31,6 +32,7 @@ function formVazio(tipo: TipoItem): Form {
     custoCentavos: 0,
     estoque: 0,
     estoqueMinimo: 0,
+    descricao: "",
   };
 }
 
@@ -63,6 +65,7 @@ export function GerenciarEstoque({ itens }: { itens: ItemCatalogoMock[] }) {
       custoCentavos: item.custoCentavos,
       estoque: item.estoque,
       estoqueMinimo: item.estoqueMinimo,
+      descricao: item.descricao ?? "",
     });
   }
 
@@ -81,6 +84,7 @@ export function GerenciarEstoque({ itens }: { itens: ItemCatalogoMock[] }) {
       precoCentavos: form.precoCentavos,
       estoque: form.estoque,
       estoqueMinimo: form.estoqueMinimo,
+      descricao: form.descricao,
     };
     const r = form.id
       ? await atualizarItem({ ...dados, id: form.id })
@@ -310,6 +314,21 @@ function ItemForm({
           </>
         ) : null}
       </div>
+      {form.tipo === "servico" ? (
+        <Rotulo texto="Descrição do serviço (opcional)">
+          <textarea
+            value={form.descricao}
+            onChange={(e) => onChange({ ...form, descricao: e.target.value })}
+            rows={3}
+            placeholder="Ex.: Alinhamento com confirmação de folgas e teste de rodagem."
+            className={`${entrada} h-auto py-2`}
+          />
+          <span className="block text-legenda text-texto-secundario">
+            Uma descrição bem feita agrega valor ao seu serviço ao apresentar um
+            orçamento ao cliente!
+          </span>
+        </Rotulo>
+      ) : null}
       <div className="flex gap-2">
         <Button className="flex-1" onClick={onSalvar} disabled={salvando}>
           {salvando ? "Salvando..." : "Salvar"}

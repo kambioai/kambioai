@@ -103,6 +103,7 @@ export type Database = {
           atualizado_em: string
           criado_em: string
           custo: number
+          descricao: string | null
           dias_para_retorno: number | null
           empresa_id: string
           estoque: number
@@ -117,6 +118,7 @@ export type Database = {
           atualizado_em?: string
           criado_em?: string
           custo?: number
+          descricao?: string | null
           dias_para_retorno?: number | null
           empresa_id: string
           estoque?: number
@@ -131,6 +133,7 @@ export type Database = {
           atualizado_em?: string
           criado_em?: string
           custo?: number
+          descricao?: string | null
           dias_para_retorno?: number | null
           empresa_id?: string
           estoque?: number

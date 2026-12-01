@@ -1,14 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
-import {
-  custosFixosPadrao,
-  modelosCatalogo,
-} from "@/lib/onboarding/modelos-catalogo";
+import { custosFixosPadrao } from "@/lib/onboarding/modelos-catalogo";
 import { rotuloSegmento } from "@/lib/rotulos";
 import { criarEmpresa, salvarConfiguracaoInicial } from "@/server/onboarding";
 import type { Segmento } from "@/types";
@@ -21,6 +18,7 @@ interface ItemEditavel {
   precoCentavos: number;
   estoque: number;
   estoqueMinimo: number;
+  descricao: string;
 }
 
 interface CustoEditavel {
@@ -31,7 +29,7 @@ interface CustoEditavel {
 
 const PASSOS = [
   "Sua empresa",
-  "Catálogo do segmento",
+  "Catálogo",
   "Estoque",
   "Custos e taxas",
   "Convidar equipe",
@@ -48,6 +46,10 @@ export function OnboardingWizard() {
   const [passo, setPasso] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // Validação do passo "Custos e taxas": só marca os campos em vermelho depois
+  // que o patrão TENTA avançar com algum custo incompleto.
+  const [tentouCustos, setTentouCustos] = useState(false);
+  const refsCustos = useRef<Map<string, HTMLLIElement>>(new Map());
 
   // Passo 0 — empresa
   const [nome, setNome] = useState("");
@@ -73,7 +75,31 @@ export function OnboardingWizard() {
 
   function voltar() {
     setErro(null);
+    setTentouCustos(false);
     setPasso((p) => Math.max(p - 1, 0));
+  }
+
+  // Um custo só vale se tiver nome E valor. Campo em branco = inválido.
+  const custoInvalido = (c: CustoEditavel) =>
+    c.nome.trim() === "" || c.valorCentavos <= 0;
+  const custosTemInvalido = custos.length === 0 || custos.some(custoInvalido);
+
+  function avancarCustos() {
+    if (custosTemInvalido) {
+      setTentouCustos(true);
+      const primeiro = custos.find(custoInvalido);
+      if (primeiro) {
+        requestAnimationFrame(() =>
+          refsCustos.current.get(primeiro.chave)?.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+          }),
+        );
+      }
+      return;
+    }
+    setTentouCustos(false);
+    setPasso(4);
   }
 
   async function concluirEmpresa() {
@@ -85,9 +111,7 @@ export function OnboardingWizard() {
       setErro(r.erro);
       return;
     }
-    setItens(
-      modelosCatalogo[segmento].map((m) => ({ ...m, chave: novaChave() })),
-    );
+    // M1.1: sem catálogo pré-pronto — o patrão cadastra só o que usa.
     setPasso(1);
   }
 
@@ -112,6 +136,8 @@ export function OnboardingWizard() {
           precoCentavos: i.precoCentavos,
           estoque: i.estoque,
           estoqueMinimo: i.estoqueMinimo,
+          descricao:
+            i.tipo === "servico" ? i.descricao.trim() || null : null,
         })),
       custos: custos
         .filter((c) => c.nome.trim() !== "")
@@ -138,6 +164,11 @@ export function OnboardingWizard() {
   function atualizarNome(chave: string, nome: string) {
     setItens((l) => l.map((i) => (i.chave === chave ? { ...i, nome } : i)));
   }
+  function atualizarDescricao(chave: string, descricao: string) {
+    setItens((l) =>
+      l.map((i) => (i.chave === chave ? { ...i, descricao } : i)),
+    );
+  }
   function atualizarTipo(chave: string, tipo: "produto" | "servico") {
     setItens((l) =>
       l.map((i) =>
@@ -160,6 +191,7 @@ export function OnboardingWizard() {
         precoCentavos: 0,
         estoque: 0,
         estoqueMinimo: 0,
+        descricao: "",
       },
       ...l,
     ]);
@@ -242,10 +274,6 @@ export function OnboardingWizard() {
               ))}
             </select>
           </Campo>
-          <p className="text-legenda text-texto-secundario">
-            Pelo segmento a gente já traz um catálogo pronto no próximo passo —
-            você ajusta e adiciona o que faltar.
-          </p>
         </div>
       ) : null}
 
@@ -253,9 +281,9 @@ export function OnboardingWizard() {
       {passo === 1 ? (
         <div className="space-y-4">
           <p className="text-corpo text-texto-secundario">
-            Itens de{" "}
-            <strong className="text-texto">{rotuloSegmento[segmento]}</strong>.
-            Ajuste nome, custo e preço, apague o que não usa e adicione os seus.
+            Cadastre os produtos e serviços que você usa. Dá pra completar ou
+            ajustar depois na tela <strong className="text-texto">Estoque</strong>
+            .
           </p>
 
           <Button variant="secundario" size="sm" onClick={adicionarItem}>
@@ -302,14 +330,6 @@ export function OnboardingWizard() {
                       <option value="servico">Serviço</option>
                     </select>
                   </Campo>
-                  <Campo label="Preço de venda (R$)">
-                    <EntradaReais
-                      centavos={item.precoCentavos}
-                      onChange={(c) =>
-                        atualizarItem(item.chave, "precoCentavos", c)
-                      }
-                    />
-                  </Campo>
                   {item.tipo === "produto" ? (
                     <Campo label="Custo (R$)">
                       <EntradaReais
@@ -320,7 +340,32 @@ export function OnboardingWizard() {
                       />
                     </Campo>
                   ) : null}
+                  <Campo label="Preço de venda (R$)">
+                    <EntradaReais
+                      centavos={item.precoCentavos}
+                      onChange={(c) =>
+                        atualizarItem(item.chave, "precoCentavos", c)
+                      }
+                    />
+                  </Campo>
                 </div>
+                {item.tipo === "servico" ? (
+                  <Campo label="Descrição do serviço (opcional)">
+                    <textarea
+                      value={item.descricao}
+                      onChange={(e) =>
+                        atualizarDescricao(item.chave, e.target.value)
+                      }
+                      rows={3}
+                      placeholder="Ex.: Alinhamento com confirmação de folgas e teste de rodagem."
+                      className="w-full rounded-xl border border-linha bg-superficie px-3 py-2 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal"
+                    />
+                    <span className="mt-1 block text-legenda text-texto-secundario">
+                      Uma descrição bem feita agrega valor ao seu serviço ao
+                      apresentar um orçamento ao cliente!
+                    </span>
+                  </Campo>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -361,7 +406,7 @@ export function OnboardingWizard() {
                       onChange={(v) => atualizarItem(item.chave, "estoque", v)}
                     />
                     <EntradaInteiro
-                      label="Mínimo"
+                      label="Avisar reposição quando chegar a:"
                       valor={item.estoqueMinimo}
                       onChange={(v) =>
                         atualizarItem(item.chave, "estoqueMinimo", v)
@@ -398,45 +443,76 @@ export function OnboardingWizard() {
               </Button>
             </div>
             <ul className="space-y-3">
-              {custos.map((c) => (
-                <li key={c.chave} className="flex items-center gap-2">
-                  <input
-                    value={c.nome}
-                    onChange={(e) =>
-                      setCustos((l) =>
-                        l.map((x) =>
-                          x.chave === c.chave ? { ...x, nome: e.target.value } : x,
-                        ),
-                      )
-                    }
-                    placeholder="Nome do custo"
-                    aria-label="Nome do custo"
-                    className="h-12 flex-1 rounded-xl border border-linha bg-superficie px-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal"
-                  />
-                  <EntradaReais
-                    centavos={c.valorCentavos}
-                    onChange={(v) =>
-                      setCustos((l) =>
-                        l.map((x) =>
-                          x.chave === c.chave ? { ...x, valorCentavos: v } : x,
-                        ),
-                      )
-                    }
-                    estreito
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCustos((l) => l.filter((x) => x.chave !== c.chave))
-                    }
-                    aria-label="Remover custo"
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-texto-secundario outline-none hover:bg-fundo hover:text-erro focus-visible:ring-2 focus-visible:ring-principal"
+              {custos.map((c) => {
+                const nomeVazio = tentouCustos && c.nome.trim() === "";
+                const valorVazio = tentouCustos && c.valorCentavos <= 0;
+                return (
+                  <li
+                    key={c.chave}
+                    ref={(el) => {
+                      if (el) refsCustos.current.set(c.chave, el);
+                      else refsCustos.current.delete(c.chave);
+                    }}
+                    className="space-y-1"
                   >
-                    <Trash2 className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={c.nome}
+                        onChange={(e) =>
+                          setCustos((l) =>
+                            l.map((x) =>
+                              x.chave === c.chave
+                                ? { ...x, nome: e.target.value }
+                                : x,
+                            ),
+                          )
+                        }
+                        placeholder="Nome do custo"
+                        aria-label="Nome do custo"
+                        aria-invalid={nomeVazio}
+                        className={`h-12 flex-1 rounded-xl border bg-superficie px-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal ${
+                          nomeVazio ? "border-erro ring-1 ring-erro" : "border-linha"
+                        }`}
+                      />
+                      <EntradaReais
+                        centavos={c.valorCentavos}
+                        onChange={(v) =>
+                          setCustos((l) =>
+                            l.map((x) =>
+                              x.chave === c.chave
+                                ? { ...x, valorCentavos: v }
+                                : x,
+                            ),
+                          )
+                        }
+                        estreito
+                        invalido={valorVazio}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCustos((l) => l.filter((x) => x.chave !== c.chave))
+                        }
+                        aria-label="Remover custo"
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-texto-secundario outline-none hover:bg-fundo hover:text-erro focus-visible:ring-2 focus-visible:ring-principal"
+                      >
+                        <Trash2 className="h-5 w-5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    {nomeVazio || valorVazio ? (
+                      <p className="text-legenda text-erro">
+                        Preencha este campo obrigatório (ou remova a linha).
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
+            {tentouCustos && custos.length === 0 ? (
+              <p className="text-legenda text-erro">
+                Adicione pelo menos um custo fixo para continuar.
+              </p>
+            ) : null}
             <p className="text-legenda text-texto-secundario">
               Total por mês:{" "}
               <ValorReais
@@ -490,10 +566,6 @@ export function OnboardingWizard() {
             Depois você convida sua equipe pela tela <strong>Equipe</strong>.
             Cada funcionário registra serviço por voz, mas não vê dinheiro.
           </p>
-          <p className="text-legenda text-texto-secundario">
-            O convite por link entra na Fase 10. Siga para registrar sua primeira
-            venda.
-          </p>
         </div>
       ) : null}
 
@@ -538,6 +610,18 @@ export function OnboardingWizard() {
             <Button onClick={avancarCatalogo} disabled={ocupado}>
               Continuar
             </Button>
+          ) : passo === 3 ? (
+            <Button
+              onClick={avancarCustos}
+              disabled={ocupado}
+              className={
+                tentouCustos && custosTemInvalido
+                  ? "bg-erro hover:bg-erro/90 focus-visible:ring-erro"
+                  : undefined
+              }
+            >
+              Continuar
+            </Button>
           ) : passo < total - 1 ? (
             <Button onClick={() => setPasso((pp) => pp + 1)} disabled={ocupado}>
               Continuar
@@ -569,27 +653,29 @@ function EntradaReais({
   centavos,
   onChange,
   estreito = false,
+  invalido = false,
 }: {
   centavos: number;
   onChange: (centavos: number) => void;
   estreito?: boolean;
+  invalido?: boolean;
 }) {
+  const borda = invalido ? "border-erro ring-1 ring-erro" : "border-linha";
   return (
     <input
       type="number"
       min={0}
       step="0.01"
       inputMode="decimal"
-      value={Number.isFinite(centavos) ? centavos / 100 : 0}
+      value={centavos > 0 ? centavos / 100 : ""}
       onChange={(e) =>
         onChange(Math.round((parseFloat(e.target.value) || 0) * 100))
       }
       aria-label="Valor em reais"
-      className={
-        estreito
-          ? "h-12 w-28 rounded-xl border border-linha bg-superficie px-3 text-right text-corpo text-texto outline-none focus-visible:ring-2 focus-visible:ring-principal"
-          : "h-12 w-full rounded-xl border border-linha bg-superficie px-3 text-corpo text-texto outline-none focus-visible:ring-2 focus-visible:ring-principal"
-      }
+      aria-invalid={invalido}
+      className={`h-12 rounded-xl border bg-superficie px-3 text-corpo text-texto outline-none focus-visible:ring-2 focus-visible:ring-principal ${
+        estreito ? "w-28 text-right" : "w-full"
+      } ${borda}`}
     />
   );
 }
@@ -610,7 +696,7 @@ function EntradaPercentual({
         min={0}
         step="0.1"
         inputMode="decimal"
-        value={valor}
+        value={valor > 0 ? valor : ""}
         onChange={(e) => onChange(Number(e.target.value) || 0)}
         aria-label={rotulo}
         className="h-11 w-16 rounded-xl border border-linha bg-superficie px-2 text-right text-corpo text-texto outline-none focus-visible:ring-2 focus-visible:ring-principal"
@@ -637,7 +723,7 @@ function EntradaInteiro({
         min={0}
         step="1"
         inputMode="numeric"
-        value={valor}
+        value={valor > 0 ? valor : ""}
         onChange={(e) =>
           onChange(Math.max(0, Math.floor(Number(e.target.value) || 0)))
         }
