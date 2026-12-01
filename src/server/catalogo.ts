@@ -16,7 +16,16 @@ const itemSchema = z.object({
   precoCentavos: z.number().int().min(0),
   estoque: z.number().int().min(0),
   estoqueMinimo: z.number().int().min(0),
+  // Descrição opcional, usada só em serviços (M1.4).
+  descricao: z.string().nullable().default(null),
 });
+
+/** Descrição só faz sentido em serviço; produto sempre null. */
+function descricaoDe(tipo: "produto" | "servico", texto: string | null) {
+  if (tipo !== "servico") return null;
+  const t = texto?.trim();
+  return t ? t : null;
+}
 
 const atualizarSchema = itemSchema.extend({ id: z.string().uuid() });
 
@@ -47,6 +56,7 @@ export async function adicionarItem(entrada: EntradaItem): Promise<Resultado> {
     preco: d.precoCentavos,
     estoque: d.tipo === "servico" ? 0 : d.estoque,
     estoque_minimo: d.tipo === "servico" ? 0 : d.estoqueMinimo,
+    descricao: descricaoDe(d.tipo, d.descricao),
     empresa_id: emp.id,
   });
   if (error) return { ok: false, erro: "Não consegui adicionar o item." };
@@ -82,6 +92,7 @@ export async function atualizarItem(
       preco: d.precoCentavos,
       estoque: novoEstoque,
       estoque_minimo: d.tipo === "servico" ? 0 : d.estoqueMinimo,
+      descricao: descricaoDe(d.tipo, d.descricao),
     })
     .eq("id", d.id);
   if (error) return { ok: false, erro: "Não consegui salvar o item." };

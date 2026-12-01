@@ -29,6 +29,7 @@ const itemSchema = z.object({
   precoCentavos: z.number().int().min(0),
   estoque: z.number().int().min(0),
   estoqueMinimo: z.number().int().min(0),
+  descricao: z.string().nullable().default(null),
 });
 
 const custoSchema = z.object({
@@ -127,6 +128,7 @@ export async function salvarConfiguracaoInicial(
         preco: i.precoCentavos,
         estoque: i.estoque,
         estoque_minimo: i.estoqueMinimo,
+        descricao: i.tipo === "servico" ? i.descricao : null,
         empresa_id: empresaId,
       })),
     );
