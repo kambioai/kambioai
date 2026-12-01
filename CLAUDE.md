@@ -294,11 +294,11 @@ erro          #B42318 sobre #FEF3F2
 
 | Perfil | Barra fixa (nesta ordem) | Fora da barra |
 | --- | --- | --- |
-| Patrão | Painel · Estoque · **Falar** (centro) · Fechamento · Equipe | Ícone de conta no topo → tela Conta |
-| Funcionário | Pátio · **Falar** (centro) · Estoque | Ícone de conta no topo → tela Conta |
+| Patrão | Painel · Pátio · **Falar** (centro) · Estoque · Equipe | No topo direito: **Fechamento** (com "Contas do mês" dentro) · **sino** de avisos · ícone de conta → tela Conta |
+| Funcionário | Pátio · **Falar** (centro) · Estoque | No topo direito: **sino** de avisos · ícone de conta → tela Conta |
 | Admin (computador) | Visão geral · Empresas · Planos · Uso da IA · Suporte · Comunicados | — |
 
-Funções do patrão sem botão próprio: Pátio e alertas dentro do Painel; "Editar custos" no cartão Contas do mês; histórico por busca de placa no topo do Painel; lembretes/perguntas pelo botão Falar.
+O **Pátio** (patrão e funcionário) tem duas abas: **OS** e **Orçamento** — a IA roteia pelo status ao registrar. Funções do patrão sem botão próprio: **alertas** dentro do Painel; **Fechamento** no topo abriga "Contas do mês" e o "Editar custos"; histórico por busca de placa no topo do Painel/Pátio; lembretes/perguntas pelo botão Falar. O **sino** mostra os comunicados que o admin envia à oficina.
 
 **Regras de UX (valem para toda tela):**
 

@@ -62,7 +62,8 @@ export function NavegacaoPerfil({ perfil }: { perfil: PerfilApp }) {
 
       {/* ----- Computador: barra lateral ----- */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-linha bg-superficie md:flex">
-        <div className="px-5 py-5">
+        {/* px-6 alinha o logo/nome com a coluna de ícones dos itens (ul px-3 + item px-3). */}
+        <div className="px-6 py-5">
           <Link href={cfg.inicio} aria-label={`Início — ${cfg.nome}`}>
             <Logo tamanho={32} comNome />
           </Link>

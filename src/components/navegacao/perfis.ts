@@ -37,6 +37,10 @@ export interface ConfigPerfil {
   falar?: { href: string };
   /** Ícone de conta no topo (fora da barra). Admin não tem. */
   conta?: ItemNav;
+  /** Atalho do Fechamento no topo direito (só patrão — PLAN-2 M2.6). */
+  fechamento?: ItemNav;
+  /** Mostra o sino de avisos do admin no topo (patrão e funcionário — M2.4). */
+  sino?: boolean;
 }
 
 export const configPerfis: Record<PerfilApp, ConfigPerfil> = {
@@ -47,12 +51,14 @@ export const configPerfis: Record<PerfilApp, ConfigPerfil> = {
     inicio: "/patrao/painel",
     itens: [
       { rotulo: "Painel", href: "/patrao/painel", icone: LayoutDashboard },
+      { rotulo: "Pátio", href: "/patrao/patio", icone: Car },
       { rotulo: "Estoque", href: "/patrao/estoque", icone: Package },
-      { rotulo: "Fechamento", href: "/patrao/fechamento", icone: Wallet },
       { rotulo: "Equipe", href: "/patrao/equipe", icone: Users },
     ],
     falar: { href: "/patrao/falar" },
     conta: { rotulo: "Conta", href: "/patrao/conta", icone: Users },
+    fechamento: { rotulo: "Fechamento", href: "/patrao/fechamento", icone: Wallet },
+    sino: true,
   },
   funcionario: {
     perfil: "funcionario",
@@ -65,6 +71,7 @@ export const configPerfis: Record<PerfilApp, ConfigPerfil> = {
     ],
     falar: { href: "/funcionario/falar" },
     conta: { rotulo: "Conta", href: "/funcionario/conta", icone: Users },
+    sino: true,
   },
   admin: {
     perfil: "admin",
