@@ -9,22 +9,26 @@ export async function rotaPorPapel(sb: SupabaseClient): Promise<string> {
   const {
     data: { user },
   } = await sb.auth.getUser();
-  if (user) {
-    const { data: adm } = await sb
-      .from("admins")
-      .select("usuario_id")
-      .eq("usuario_id", user.id)
-      .maybeSingle();
-    if (adm) return "/admin/visao-geral";
-  }
+  if (!user) return "/entrar";
 
+  const { data: adm } = await sb
+    .from("admins")
+    .select("usuario_id")
+    .eq("usuario_id", user.id)
+    .maybeSingle();
+  if (adm) return "/admin/visao-geral";
+
+  // Lê o vínculo DO PRÓPRIO usuário (não o primeiro da empresa, que sob RLS
+  // poderia ser outro membro). Sem vínculo = conta nova que ainda não criou a
+  // oficina → vai pro onboarding, NUNCA de volta pro login (senão vira loop).
   const { data } = await sb
     .from("membros")
     .select("papel")
+    .eq("usuario_id", user.id)
     .eq("ativo", true)
-    .limit(1)
     .maybeSingle();
-  return data?.papel === "funcionario"
+  if (!data) return "/comecar";
+  return data.papel === "funcionario"
     ? "/funcionario/patio"
     : "/patrao/painel";
 }

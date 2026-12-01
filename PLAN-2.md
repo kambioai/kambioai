@@ -1,0 +1,192 @@
+# PLAN-2.md — Melhorias pós-MVP (Marco 3)
+
+Segunda leva de trabalho do Kambio: **bugs e melhorias** levantados em uso real, depois do MVP produtivo (Marco 2 / Fase 14 do [PLAN.md](PLAN.md)). Mesma disciplina: fases testáveis, **uma branch por fase**, **Portaria de Vistoria** no fim, aprovação do dono **antes** do commit/merge.
+
+Fonte da verdade do produto: **[PRD.md](PRD.md)**. Regras técnicas: **[CLAUDE.md](CLAUDE.md)**. A **Portaria de Vistoria** é a mesma do [PLAN.md](PLAN.md) §"Portaria de Vistoria" (typecheck · lint · build · testes · segurança · 360px).
+
+> Cada item abaixo referencia o número da **lista original** do dono (P = problema/bug, M = melhoria), pra rastreio.
+
+---
+
+## ⚠️ Decisões que mudam o PRD — CONFIRMADAS pelo dono (28/11/2026)
+
+Três itens revertem coisas já decididas. Confirmados pelo dono:
+
+1. **M1.1 — remover o catálogo modelo do segmento no onboarding.** ✅ **Confirmado:** remover o catálogo pré-pronto do onboarding (só o botão de adicionar item). Afeta: passo do onboarding, a feature de catálogo modelo no Painel admin e o seed. → Fase 3.
+2. **M2.3 — remover a feature de despesas inteira.** ✅ **Confirmado:** remover de vez; **"contas do mês" passa a ser o único lugar dos custos**. Afeta: bloco do painel, botão `despesa-rapida`, a intenção de voz `despesa`, a tabela `despesas` e testes. → Fase 6.
+3. **M4.5 / M4.6 / outros de voz** mudam comportamento do pipeline — sem conflito, só registro.
+
+## Reclassificações (itens que troquei de categoria)
+
+- **M2.2** (editar custos leva pro perfil) → é **bug**, não melhoria.
+- **M2.9** (filtro volta pra "7 dias") → é **bug**.
+- **M4 / M4.6** (corrigir apaga tudo; áudio vazio alucina OS) → são **bugs**.
+- **#3** (sidebar desalinhado) → **bug** de UI.
+- **M1.7** (equipe + Stripe) → é uma **feature grande**, não um ajuste simples; ganhou fase própria.
+
+---
+
+# BLOCO 1 — Bugs críticos (destravam o uso)
+
+## Fase 1 — Sessão e login quebrados
+- **Branch**: `f2-01-sessao-login`
+- **Status**: ✅ Concluída (01/12/2026) — mesclada na `main`. **P1**: logado sem vínculo (conta nova que ainda não criou a oficina) era jogado pro `/entrar` pelo `patrao/layout` → loop de "não loga"; agora `rotaPorPapel` e o layout mandam pro `/comecar` (onboarding). **P2**: removido o microfone do passo 6 (era um link que navegava pra fora e perdia o wizard) + texto novo. Teste de regressão `tests/rota-por-papel.test.ts`. Vistoria verde (48 testes).
+- **Itens**:
+  - **P1** — cadastro cria o usuário no Supabase mas o login depois falha (nem limpando cookies). Investigar o fluxo cadastro → sessão → onboarding.
+  - **P2 (parte bug)** — no passo 6 do onboarding, tocar no microfone redireciona pro login e **perde o cadastro**. Provável mesma raiz da P1 (sessão/middleware/PKCE perdida no caminho cadastro→onboarding).
+- **Onde**: `src/components/auth/formulario-criar-conta.tsx`, `src/components/onboarding/onboarding-wizard.tsx`, `src/lib/supabase/middleware.ts`, `src/components/auth/formulario-entrar.tsx`.
+- **Pronto quando**: cadastrar → cair no onboarding → voltar/atualizar a página → **continuar logado**; e logar com a conta recém-criada funciona de primeira.
+
+---
+
+# BLOCO 2 — Desempenho
+
+## Fase 2 — Navegação instantânea
+- **Branch**: `f2-02-navegacao-rapida`
+- **Itens**:
+  - **P4** — ~3s de atraso ao trocar de seção. Meta: com o app já carregado, a troca de tela é **imediata** (esqueleto na hora, prefetch das rotas, evitar refetch do que já foi lido, cache por sessão). O carregamento inicial (abrir o app) pode demorar; a troca durante o uso, não.
+- **Onde**: `src/components/navegacao/navegacao-perfil.tsx`, `app-shell.tsx`, as `page.tsx` do patrão/funcionário, camada `src/lib/dados/`.
+- **Pronto quando**: alternar Painel ↔ Estoque ↔ etc. responde no mesmo instante (esqueleto imediato), sem espera de 3s.
+
+---
+
+# BLOCO 3 — Onboarding
+
+## Fase 3 — Onboarding: catálogo, custos e campos
+- **Branch**: `f2-03-onboarding-campos`
+- **Itens**:
+  - **M1** — remover o texto "Pelo segmento a gente já traz um catálogo pronto…" na tela "sua empresa".
+  - **M1.1** ⚠️ — não exibir catálogo pré-pronto de nenhum nicho; só o botão de adicionar item.
+  - **M1.2** — remover o placeholder "0" dos campos de **custo** e **venda**; campo em branco.
+  - **M1.3** — inverter a ordem: **custo** primeiro, **venda** depois.
+  - **M1.4** — ao marcar item como **serviço**, exibir campo **"Descrição do serviço"** (opcional, sem limite) + aviso "Uma descrição bem feita agrega valor ao seu serviço…". Vale no onboarding **e** na seção Estoque. → **precisa migração**: coluna `descricao` em `catalogo_itens`.
+  - **M1.5** — na tela de estoque do onboarding: remover "0" dos campos "tenho agora / mínimo"; renomear **"mínimo" → "Avisar reposição quando chegar a:"**.
+  - **M1.6** — na tela de custos e taxas: remover o "0" dos campos (só número livre).
+  - **M1.8** — remover o texto "O convite por link entra na Fase 10…".
+- **Onde**: `src/components/onboarding/onboarding-wizard.tsx`, nova migração em `supabase/migrations/`, `src/components/estoque/gerenciar-estoque.tsx` (parte serviço).
+- **Pronto quando**: onboarding sem catálogo pré-pronto, campos limpos, ordem custo→venda, serviço com descrição; coluna `descricao` gravando.
+
+## Fase 4 — Onboarding: equipe + Stripe (funcionário extra)
+- **Branch**: `f2-04-onboarding-equipe-stripe`
+- **Itens**:
+  - **M1.7** — passo "convidar equipe" ligado ao plano:
+    - **Básico**: tela bloqueada com "Assine o PRO para liberar" + botão de upgrade + botões de continuar.
+    - **PRO**: 2 funcionários inclusos; pode **remover** o 2º; ao adicionar 3º, 4º… cada campo mostra "Investimento por funcionário R$ 29,90/mês".
+    - **Continuar** com extras → **Stripe Checkout** com o valor dos extras → confirmar → validar pagamento → voltar ao app → mensagem de **convites enviados** à equipe.
+    - Duas opções sempre: "pular e fazer depois" ou "configurar agora".
+- **Depende de**: configurar o produto **"Funcionário adicional"** no Stripe (**eu te guio** nessa parte).
+- **Onde**: `src/components/onboarding/onboarding-wizard.tsx`, `src/server/assinatura.ts`, `src/lib/stripe/*`, `src/app/api/stripe/webhook/route.ts`, reuso de `src/components/equipe/gerenciar-equipe.tsx`.
+- **Pronto quando**: Básico vê bloqueio+upgrade; PRO cadastra 2 inclusos e N extras com cobrança proporcional real no Stripe; convites saem após o pagamento confirmado.
+
+---
+
+# BLOCO 4 — Seção Estoque
+
+## Fase 5 — Estoque: modais e UX
+- **Branch**: `f2-05-estoque-modais`
+- **Itens**:
+  - **B3 (P3)** — ao trocar entre abas "produto/serviço", o modal aberto deve **fechar**.
+  - **M5.1** — ao clicar "editar" num item lá embaixo, abrir a edição **no lugar/visível** (sem jogar pro topo e obrigar a rolar). Remover o seletor **"tipo" (produto/serviço)** do modal de edição: cada aba já é de um tipo.
+  - **M5.2** — remover placeholder "0" dos campos ao adicionar item (produto e serviço); campo em branco.
+  - **M5.3** — trocar o `confirm()` do navegador por um **modal de confirmação do app** ao excluir.
+- **Onde**: `src/components/estoque/gerenciar-estoque.tsx`, `src/components/estoque-funcionario.tsx`, novo componente de **modal de confirmação** reutilizável (serve também pra Fase 11).
+- **Pronto quando**: trocar de aba fecha o modal; editar abre no lugar; sem seletor de tipo; excluir usa modal do app; sem "0".
+
+---
+
+# BLOCO 5 — Painel e navegação estrutural
+
+## Fase 6 — Painel: limpeza, filtros e custos
+- **Branch**: `f2-06-painel-limpeza`
+- **Itens**:
+  - **M2.1** — filtros: manter **hoje · ontem · 7 dias · personalizado** (personalizado abre calendário com data de início e fim).
+  - **M2.9 (bug)** — ao voltar pro Painel, o filtro deve ficar em **"hoje"** por padrão (hoje volta sempre pra "7 dias").
+  - **M2.3** ⚠️ — remover o botão **"lançar despesa"** e todo o fluxo dele; remover o bloco **"despesas"** do topo (mantém os outros 4 + lucro no lugar).
+  - **M2.5** — remover o bloco **"serviços que mais saem"** (app e código).
+  - **M2.7 (parte)** — remover **"últimos lançamentos"** do Painel (vai pro Pátio na Fase 7).
+  - **M2.2 (bug)** — "editar custos" (bloco "contas do mês") hoje leva pro **perfil**; deve abrir uma **tela de custos** com listar/editar/excluir/adicionar.
+  - **M4.5 (parte)** — remover o bloco **"lembretes"** do Painel (o push nativo entra na Fase 10).
+- **Onde**: `src/app/patrao/painel/page.tsx`, `src/components/filtros-periodo.tsx`, `src/components/despesa-rapida.tsx` (remover), `src/lib/dados/`, nova tela de custos.
+- **Pronto quando**: painel enxuto (sem despesas/serviços/últimos lançamentos/lembretes), filtros novos, "hoje" como padrão, "editar custos" abrindo a tela certa.
+
+## Fase 7 — Reestruturação de navegação: Fechamento, Estoque, Pátio
+- **Branch**: `f2-07-navegacao-estrutura`
+- **Itens**:
+  - **M2.6** — **Fechamento** sai do sidebar e vai pro **topo direito** (ao lado do sino), com uma **subjanela "contas do mês"** dentro; o bloco "contas do mês" sai do Painel e passa a viver aqui. O **Estoque** vai pro lugar que era do Fechamento no sidebar. No lugar do Estoque entra a seção **Pátio** (patrão e funcionário veem todos os veículos e a etapa de cada um).
+  - **M2.7 (parte)** — "últimos lançamentos" passa a viver **dentro do Pátio**, em **ordem** (não aleatório).
+  - **M2.8** — Pátio com duas subjanelas: **"OS"** e **"Orçamento"**. Ao falar/digitar, a IA **roteia** automaticamente pro lugar certo.
+  - **M2.4** — **sino** de notificações ao lado do ícone de perfil (avisos que o admin manda).
+  - **#3 (bug)** — alinhar/**centralizar** o sidebar (ícones e textos).
+- **Onde**: `src/components/navegacao/navegacao-perfil.tsx`, `app-shell.tsx`, `topo-app.tsx`, `src/app/patrao/fechamento/page.tsx`, nova seção Pátio do patrão + `src/app/funcionario/patio/page.tsx`, integração com o roteamento de voz.
+- **Depende de**: Fase 6 (que já tira os blocos do Painel). O sino (M2.4) depende do canal de **comunicados do admin** (`src/app/admin/comunicados/`).
+- **Pronto quando**: sidebar com Estoque e Pátio no lugar certo e centralizado; Fechamento+contas do mês no topo; Pátio com OS/Orçamento recebendo os lançamentos roteados pela IA.
+
+---
+
+# BLOCO 6 — Voz (Falar)
+
+## Fase 8 — Voz: cartão de confirmação e gravação
+- **Branch**: `f2-08-voz-ux`
+- **Itens**:
+  - **M4 (bug)** — o botão **"corrigir"** hoje volta pra tela e **apaga tudo**; deve abrir um **modal de edição** dos itens. Os botões "cadastrar agora" e "corrigir" estão **finos/pequenos no mobile** — deixar responsivos.
+  - **M4.1** — botão **"cancelar"** durante a gravação (descarta sem gastar token da IA).
+  - **M4.2** — no texto "toque e fale uma OS…", incluir também um **exemplo de orçamento**; os **3 exemplos** alinhados à esquerda, um embaixo do outro.
+  - **M4.4** — **limite de 60s** com **timer visível** no topo; a IA **nunca corta antes** do usuário enviar (áudio de 20s só vai quando ele mandar).
+- **Onde**: `src/components/tela-falar.tsx`, `src/components/cartao-confirmacao/cartao-confirmacao.tsx`, `cartao-lembrete.tsx`, `src/components/botao-falar/botao-falar.tsx`.
+- **Pronto quando**: "corrigir" edita sem apagar; botões grandes no mobile; cancelar funciona; timer visível e sem corte antecipado.
+
+## Fase 9 — Voz: inteligência e robustez
+- **Branch**: `f2-09-voz-inteligencia`
+- **Itens**:
+  - **M4.3** — IA entende frase mais longa e **autocorreção** na fala (ex.: "errei, não é essa placa, é a X") → usar a placa certa. (Parte da lentidão já foi resolvida ao desligar o "pensamento"; aqui é ajuste de **prompt**.)
+  - **M4.6 (bug)** — áudio **vazio/silêncio** hoje faz a IA **alucinar** uma OS falsa; deve devolver **"Não ouvi nada, fale novamente"**.
+  - **M4.7** — item falado/digitado **fora do catálogo** → botão **"Cadastrar item"** que abre o **mesmo modal** do onboarding (nome, tipo, custo, venda, estoque, aviso mínimo) **sem sair da tela**; depois segue o envio. Vale pra OS e orçamento.
+- **Onde**: `src/lib/ia/prompt.ts`, `src/lib/ia/schema.ts`, `src/app/api/voz/route.ts`, `src/server/voz-core.ts`, `src/components/tela-falar.tsx`, reuso do modal de item (Fase 5).
+- **Pronto quando**: autocorreção funciona; silêncio devolve o aviso certo; item novo se cadastra inline sem perder o que foi falado.
+
+---
+
+# BLOCO 7 — Notificações, Equipe, Conta
+
+## Fase 10 — Lembretes e push nativo
+- **Branch**: `f2-10-push-lembretes`
+- **Itens**:
+  - **M4.5** — lembrete vira **push nativo** no celular (com som), não mais um bloco no Painel. Botões "criar lembrete/corrigir" mais largos; "corrigir" abre o campo pra **editar o texto** e aí sim criar.
+  - **M7.2** — "ativar avisos" **ligado por padrão** (pede permissão ao celular por padrão); desligar abre **modal de confirmação** avisando que deixará de ser avisado (OS paga, mudança de status, lembrete).
+  - **M7.1** — texto do botão "ativar avisos" em **branco** (contraste).
+- **Onde**: `src/components/push/ativar-push.tsx`, `src/lib/push/*`, `src/app/api/cron/*`, `src/app/patrao/conta/page.tsx`, `cartao-lembrete.tsx`.
+- **Depende de**: Fase 6 (remoção do bloco de lembretes do Painel).
+- **Pronto quando**: lembrete chega como push nativo; avisos vêm ligados com permissão; desativar pede confirmação.
+
+## Fase 11 — Equipe e Conta: ajustes finais
+- **Branch**: `f2-11-equipe-conta`
+- **Itens**:
+  - **M6.1** — texto do botão "convidar" em **branco** (hoje preto, sem contraste).
+  - **M6.2** — **validar e-mail** no convite: se já existir conta com aquele e-mail, avisar; senão, enviar o link (já funciona).
+  - **M6.3** — **modal de confirmação** em "desativar/reativar"; adicionar botão **"excluir"** funcionário.
+- **Onde**: `src/components/equipe/gerenciar-equipe.tsx`, `src/server/funcionario.ts` e rotas de convite.
+- **Pronto quando**: botão legível; convite avisa e-mail existente; desativar pede confirmação; excluir funciona.
+
+---
+
+## Mapa de fases
+
+| Fase | Branch | Foco | Itens da lista |
+| --- | --- | --- | --- |
+| 1 ✅ | `f2-01-sessao-login` | Login/sessão quebrados | P1, P2(bug) |
+| 2 | `f2-02-navegacao-rapida` | Navegação instantânea | P4 |
+| 3 | `f2-03-onboarding-campos` | Onboarding: catálogo/custos/campos | M1, M1.1, M1.2, M1.3, M1.4, M1.5, M1.6, M1.8 |
+| 4 | `f2-04-onboarding-equipe-stripe` | Equipe no onboarding + Stripe extras | M1.7 |
+| 5 | `f2-05-estoque-modais` | Estoque: modais e UX | P3, M5.1, M5.2, M5.3 |
+| 6 | `f2-06-painel-limpeza` | Painel: limpeza/filtros/custos | M2.1, M2.2, M2.3, M2.5, M2.7(parte), M2.9, M4.5(parte) |
+| 7 | `f2-07-navegacao-estrutura` | Fechamento/Estoque/Pátio + sino + sidebar | M2.4, M2.6, M2.7, M2.8, #3 |
+| 8 | `f2-08-voz-ux` | Voz: cartão e gravação | M4, M4.1, M4.2, M4.4 |
+| 9 | `f2-09-voz-inteligencia` | Voz: inteligência e robustez | M4.3, M4.6, M4.7 |
+| 10 | `f2-10-push-lembretes` | Lembretes → push nativo | M4.5, M7.1, M7.2 |
+| 11 | `f2-11-equipe-conta` | Equipe e Conta: ajustes | M6.1, M6.2, M6.3 |
+
+---
+
+## Pendência registrada para o fim
+
+Quando **todas as fases acima** estiverem concluídas: **ligar a confirmação de e-mail** no Supabase (hoje desligada por decisão do dono) e **traduzir os templates** dela — conforme combinado.

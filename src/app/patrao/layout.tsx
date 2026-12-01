@@ -9,7 +9,9 @@ import { avisoCobranca, nivelAcesso, type StatusAssinatura } from "@/lib/stripe/
 import { criarClienteServidor } from "@/lib/supabase/server";
 
 // Área do patrão. Exige vínculo ATIVO de patrão; funcionário é mandado pra área
-// dele; sem vínculo volta pro login. Só libera com o onboarding completo
+// dele. Conta logada sem vínculo = ainda não criou a oficina → vai pro
+// onboarding (o middleware já garantiu que está logado; se não estivesse,
+// /comecar devolve pro login). Só libera com o onboarding completo
 // (CLAUDE.md §5b). Aplica a régua de cobrança (CLAUDE.md §7).
 export default async function LayoutPatrao({
   children,
@@ -17,7 +19,7 @@ export default async function LayoutPatrao({
   children: ReactNode;
 }) {
   const membro = await membroAtual();
-  if (!membro) redirect("/entrar");
+  if (!membro) redirect("/comecar");
   if (membro.papel === "funcionario") redirect("/funcionario/patio");
 
   const sb = await criarClienteServidor();

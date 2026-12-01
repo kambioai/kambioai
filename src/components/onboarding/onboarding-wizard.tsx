@@ -3,7 +3,6 @@
 import { useState, type ReactNode } from "react";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 
-import { BotaoFalar } from "@/components/botao-falar/botao-falar";
 import { Button } from "@/components/ui/button";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import {
@@ -502,14 +501,9 @@ export function OnboardingWizard() {
       {passo === 5 ? (
         <div className="flex flex-col items-center gap-5 text-center">
           <p className="max-w-sm text-corpo text-texto-secundario">
-            Tudo pronto! Salve e registre sua primeira venda. Toque em Falar e
-            diga algo como:
+            Tudo pronto! Salve e registre sua primeira venda agora mesmo, clique
+            em “Salvar e ir para o painel”.
           </p>
-          <p className="max-w-sm rounded-2xl border border-linha bg-superficie p-4 text-corpo text-texto">
-            “Honda CG placa ABC1D23, troquei a pastilha e fiz alinhamento, 150 no
-            crédito em 2 vezes.”
-          </p>
-          <BotaoFalar href="/patrao/falar" tamanho={72} />
         </div>
       ) : null}
 
