@@ -1,32 +1,19 @@
-import Link from "next/link";
-import { Car, Package, TriangleAlert } from "lucide-react";
+import { Package, TriangleAlert } from "lucide-react";
 
 import { BuscaPlaca } from "@/components/busca-placa";
 import { FiltrosPeriodo } from "@/components/filtros-periodo";
 import { GraficoLucro } from "@/components/grafico-lucro";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
-import { Button } from "@/components/ui/button";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import {
-  lerContasDoMes,
   lerResumoPainel,
   listarAlertas,
   listarLucroPorDia,
-  listarOrdensAbertas,
   periodos,
   type FaixaData,
   type Periodo,
 } from "@/lib/dados";
-import { rotuloStatus } from "@/lib/rotulos";
-
-const CORES_BARRA = [
-  "bg-principal",
-  "bg-principal/75",
-  "bg-principal/55",
-  "bg-destaque",
-  "bg-destaque/70",
-];
 
 export default async function Painel({
   searchParams,
@@ -45,12 +32,10 @@ export default async function Painel({
     ? { de: sp.de as string, ate: sp.ate as string }
     : undefined;
 
-  const [resumo, lucroDia, alertas, contas, abertas] = await Promise.all([
+  const [resumo, lucroDia, alertas] = await Promise.all([
     lerResumoPainel(periodo, faixa),
     listarLucroPorDia(),
     listarAlertas(),
-    lerContasDoMes(),
-    listarOrdensAbertas(),
   ]);
 
   return (
@@ -89,44 +74,6 @@ export default async function Painel({
         <GraficoLucro dados={lucroDia} />
       </Cartao>
 
-      {/* Contas do mês */}
-      <Cartao>
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <CartaoTitulo>Contas do mês</CartaoTitulo>
-          <Button asChild variant="secundario" size="sm">
-            <Link href="/patrao/custos">Editar custos</Link>
-          </Button>
-        </div>
-        <p className="mb-2 font-grotesk text-titulo font-bold text-principal">
-          <ValorReais centavos={contas.totalCentavos} />
-        </p>
-        {contas.totalCentavos > 0 ? (
-          <div className="flex h-3 w-full overflow-hidden rounded-full bg-fundo">
-            {contas.itens.map((item, i) => (
-              <div
-                key={item.nome}
-                className={CORES_BARRA[i % CORES_BARRA.length]}
-                style={{
-                  width: `${(item.valorCentavos / contas.totalCentavos) * 100}%`,
-                }}
-                title={item.nome}
-              />
-            ))}
-          </div>
-        ) : null}
-        <ul className="mt-3 space-y-1">
-          {contas.itens.map((item) => (
-            <li
-              key={item.nome}
-              className="flex items-center justify-between gap-3 text-legenda"
-            >
-              <span className="text-texto-secundario">{item.nome}</span>
-              <ValorReais centavos={item.valorCentavos} className="text-texto" />
-            </li>
-          ))}
-        </ul>
-      </Cartao>
-
       {/* Alertas */}
       <div className="space-y-2">
         <h2 className="font-grotesk text-titulo font-bold text-principal">
@@ -150,43 +97,6 @@ export default async function Painel({
                   />
                 )}
                 {a.texto}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {/* Pátio */}
-      <div className="space-y-2">
-        <h2 className="font-grotesk text-titulo font-bold text-principal">
-          Pátio
-        </h2>
-        {abertas.length === 0 ? (
-          <EstadoVazio
-            titulo="Pátio vazio"
-            mensagem="Nenhuma OS em aberto agora."
-            icone={Car}
-          />
-        ) : (
-          <ul className="space-y-2">
-            {abertas.map((os) => (
-              <li key={os.id}>
-                <Link
-                  href={`/patrao/os/${os.id}`}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-linha bg-superficie px-4 py-3 outline-none hover:border-principal focus-visible:ring-2 focus-visible:ring-principal"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-texto">
-                      {os.placa} · {os.modelo}
-                    </p>
-                    <p className="text-legenda text-texto-secundario">
-                      {os.itens.map((i) => i.nome).join(" · ") || "Sem itens"}
-                    </p>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-fundo px-3 py-1 text-legenda font-medium text-principal">
-                    {rotuloStatus[os.status]}
-                  </span>
-                </Link>
               </li>
             ))}
           </ul>

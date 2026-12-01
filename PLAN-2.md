@@ -115,8 +115,9 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 - **Feito**: painel limpo; filtros hoje/ontem/7dias/personalizado com "hoje" padrão; tela de custos (`src/app/patrao/custos/`, `src/components/custos/`, `src/server/custos.ts`); feature de despesas removida do código (migração `0017_remove_despesas.sql` criada, **ainda não aplicada em produção**).
 - **Bônus (causa raiz de M6.1/M7.1)**: `cn()` passou a registrar os tokens de fonte customizados no `tailwind-merge` (`src/lib/utils.ts`), que antes descartava `text-white` dos botões `size="sm"` (texto preto). Corrige o botão da tela de custos **e já resolve** M6.1 ("Convidar") e M7.1 ("Ativar avisos").
 
-## Fase 7 — Reestruturação de navegação: Fechamento, Estoque, Pátio
-- **Branch**: `f2-07-navegacao-estrutura`
+## Fase 7 — Reestruturação de navegação: Fechamento, Estoque, Pátio ✅
+- **Branch**: `f2-07-navegacao-estrutura` → fechada na `f2-07b-fechamento-historico` (carregou a Fase 7 + as melhorias do Fechamento).
+- **Status**: ✅ Concluída (01/12/2026) — mesclada na `main`. Sidebar do patrão `Painel · Pátio · **Falar** · Estoque · Equipe`; **Fechamento** saiu pro topo direito (ao lado do **sino** e da conta). **Pátio** (patrão em `/patrao/patio`, funcionário atualizado) com abas **OS**/**Orçamento** (componente `patio/abas-patio.tsx`) — a IA roteia pelo status ao registrar. **Últimos lançamentos** em ordem no Pátio (M2.7). Painel enxugou (saíram "Contas do mês" e o bloco "Pátio"). **Sino** (`navegacao/sino-comunicados.tsx`) lê os comunicados enviados à oficina — **migração `0018_comunicados_leitura_membro.sql` aplicada em produção** (policy RLS + grant; cast `::text` nos enums plano/segmento). #3: logo alinhado com a coluna de ícones. CLAUDE.md §10 atualizado. **Extra (feedback do dono):** Fechamento virou **abas** (Fechamento do dia · Contas do mês · **Histórico**) em vez de popup — ver Fase 7b abaixo. Vistoria verde (52 testes).
 - **Itens**:
   - **M2.6** — **Fechamento** sai do sidebar e vai pro **topo direito** (ao lado do sino), com uma **subjanela "contas do mês"** dentro; o bloco "contas do mês" sai do Painel e passa a viver aqui. O **Estoque** vai pro lugar que era do Fechamento no sidebar. No lugar do Estoque entra a seção **Pátio** (patrão e funcionário veem todos os veículos e a etapa de cada um).
   - **M2.7 (parte)** — "últimos lançamentos" passa a viver **dentro do Pátio**, em **ordem** (não aleatório).
@@ -126,6 +127,13 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 - **Onde**: `src/components/navegacao/navegacao-perfil.tsx`, `app-shell.tsx`, `topo-app.tsx`, `src/app/patrao/fechamento/page.tsx`, nova seção Pátio do patrão + `src/app/funcionario/patio/page.tsx`, integração com o roteamento de voz.
 - **Depende de**: Fase 6 (que já tira os blocos do Painel). O sino (M2.4) depende do canal de **comunicados do admin** (`src/app/admin/comunicados/`).
 - **Pronto quando**: sidebar com Estoque e Pátio no lugar certo e centralizado; Fechamento+contas do mês no topo; Pátio com OS/Orçamento recebendo os lançamentos roteados pela IA.
+
+### Fase 7b — Fechamento: abas + Histórico (feedback do dono)
+- **Branch**: `f2-07b-fechamento-historico` (fecha junto com a Fase 7).
+- **Entregue**:
+  - A "Contas do mês" dentro do Fechamento virou **abas lado a lado** (igual OS/Orçamento do Pátio), não popup: **Fechamento do dia · Contas do mês · Histórico** (`fechamento/painel-fechamento.tsx`).
+  - **Histórico** (nova feature): lista cada fechamento salvo (data + quanto entrou em dinheiro/pix/crédito/débito + total), do mais novo pro mais antigo, com **filtro de calendário** pra puxar um dia exato. `listarFechamentos()` em `src/lib/dados`.
+  - **Regra — o histórico nunca some**: o fluxo já grava em `fechamentos` (upsert por empresa+dia) e nada apaga a tabela; a RLS `fechamentos_select` já deixa o patrão ler. Sem migração nova.
 
 ---
 
@@ -185,7 +193,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 | 4 ✅ | `f2-04-onboarding-equipe-stripe` | Equipe no onboarding + Stripe extras (sem trial) | M1.7 |
 | 5 ✅ | `f2-05-estoque-modais` | Estoque: modais e UX + sem setinhas | P3, M5.1, M5.2, M5.3 |
 | 6 | `f2-06-painel-limpeza` | Painel: limpeza/filtros/custos | M2.1, M2.2, M2.3, M2.5, M2.7(parte), M2.9, M4.5(parte) |
-| 7 | `f2-07-navegacao-estrutura` | Fechamento/Estoque/Pátio + sino + sidebar | M2.4, M2.6, M2.7, M2.8, #3 |
+| 7 ✅ | `f2-07-navegacao-estrutura` (+ `f2-07b-fechamento-historico`) | Fechamento/Estoque/Pátio + sino + sidebar + abas/Histórico do Fechamento | M2.4, M2.6, M2.7, M2.8, #3 + Histórico |
 | 8 | `f2-08-voz-ux` | Voz: cartão e gravação | M4, M4.1, M4.2, M4.4 |
 | 9 | `f2-09-voz-inteligencia` | Voz: inteligência e robustez | M4.3, M4.6, M4.7 |
 | 10 | `f2-10-push-lembretes` | Lembretes → push nativo | M4.5, M7.1, M7.2 |

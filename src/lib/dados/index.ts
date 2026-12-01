@@ -176,6 +176,51 @@ export async function listarOrdensAbertas(): Promise<OrdemMock[]> {
   return ((data ?? []) as unknown as LinhaOS[]).map(paraOrdem);
 }
 
+/**
+ * Últimos lançamentos do pátio (PLAN-2 M2.7): OS mais recentes em ordem
+ * (não aleatório), incluindo as já entregues/vendas de balcão. Sem canceladas.
+ */
+export async function listarUltimosLancamentos(
+  limite = 8,
+): Promise<OrdemMock[]> {
+  const sb = await criarClienteServidor();
+  const { data } = await sb
+    .from("ordens_servico")
+    .select(SELECT_OS)
+    .neq("status", "cancelado")
+    .order("criado_em", { ascending: false })
+    .limit(limite);
+  return ((data ?? []) as unknown as LinhaOS[]).map(paraOrdem);
+}
+
+/** Um aviso do admin (comunicado enviado) visível à oficina — sino do topo. */
+export interface Aviso {
+  id: string;
+  titulo: string;
+  corpo: string;
+  diasAtras: number;
+}
+
+/**
+ * Avisos do admin direcionados a esta oficina (PLAN-2 M2.4). A RLS
+ * (migração 0018) já filtra por público/empresa — aqui só lê os enviados.
+ */
+export async function listarAvisos(): Promise<Aviso[]> {
+  const sb = await criarClienteServidor();
+  const { data } = await sb
+    .from("comunicados")
+    .select("id, titulo, corpo, enviado_em, criado_em")
+    .eq("status", "enviado")
+    .order("enviado_em", { ascending: false })
+    .limit(30);
+  return (data ?? []).map((c) => ({
+    id: c.id,
+    titulo: c.titulo,
+    corpo: c.corpo,
+    diasAtras: diasDesde(c.enviado_em ?? c.criado_em),
+  }));
+}
+
 export interface FuncionarioResumo {
   id: string;
   nome: string;
@@ -488,6 +533,45 @@ export async function lerFechamentoHoje(): Promise<Fechamento> {
     porAutor,
     totalCentavos: hoje.reduce((s, o) => s + o.total, 0),
   };
+}
+
+// ----- Histórico de fechamentos (PLAN-2 Fase 7b) -----
+export interface FechamentoHistorico {
+  /** Data do fechamento no formato YYYY-MM-DD (fuso America/Sao_Paulo). */
+  data: string;
+  /** Quanto entrou por forma de pagamento (centavos), o que o patrão fechou. */
+  valores: Partial<Record<FormaPagamento, number>>;
+  totalCentavos: number;
+}
+
+const FORMAS_FECHAMENTO: FormaPagamento[] = [
+  "dinheiro",
+  "pix",
+  "credito",
+  "debito",
+];
+
+/**
+ * Histórico de todos os fechamentos da oficina, do mais novo pro mais antigo.
+ * O histórico nunca é apagado (a tabela só recebe upsert por dia). A RLS
+ * (`fechamentos_select`) já limita à empresa do usuário.
+ */
+export async function listarFechamentos(): Promise<FechamentoHistorico[]> {
+  const sb = await criarClienteServidor();
+  const { data } = await sb
+    .from("fechamentos")
+    .select("data, valores_informados")
+    .order("data", { ascending: false });
+  return (data ?? []).map((f) => {
+    const valores = (f.valores_informados ?? {}) as Partial<
+      Record<FormaPagamento, number>
+    >;
+    const totalCentavos = FORMAS_FECHAMENTO.reduce(
+      (s, forma) => s + (valores[forma] ?? 0),
+      0,
+    );
+    return { data: f.data, valores, totalCentavos };
+  });
 }
 
 // ----- Conta -----
