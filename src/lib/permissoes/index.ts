@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import {
   avisoCobranca,
   nivelAcesso,
@@ -18,23 +20,28 @@ export interface MembroAtual {
   nome: string | null;
 }
 
-export async function membroAtual(): Promise<MembroAtual | null> {
-  const sb = await criarClienteServidor();
-  const {
-    data: { user },
-  } = await sb.auth.getUser();
-  if (!user) return null;
+// `cache` do React dedupa por request: layout, topo e página compartilham a
+// mesma leitura de vínculo em vez de bater no Supabase (getUser + membros) uma
+// vez para cada chamada no mesmo render.
+export const membroAtual = cache(
+  async (): Promise<MembroAtual | null> => {
+    const sb = await criarClienteServidor();
+    const {
+      data: { user },
+    } = await sb.auth.getUser();
+    if (!user) return null;
 
-  const { data } = await sb
-    .from("membros")
-    .select("empresa_id, papel, nome")
-    .eq("usuario_id", user.id)
-    .eq("ativo", true)
-    .maybeSingle();
+    const { data } = await sb
+      .from("membros")
+      .select("empresa_id, papel, nome")
+      .eq("usuario_id", user.id)
+      .eq("ativo", true)
+      .maybeSingle();
 
-  if (!data) return null;
-  return { empresaId: data.empresa_id, papel: data.papel, nome: data.nome };
-}
+    if (!data) return null;
+    return { empresaId: data.empresa_id, papel: data.papel, nome: data.nome };
+  },
+);
 
 /**
  * Admin do SaaS (CLAUDE.md §1/§11). Lê a PRÓPRIA linha em `admins` (policy
@@ -46,7 +53,7 @@ export interface AdminAtual {
   nome: string | null;
 }
 
-export async function adminAtual(): Promise<AdminAtual | null> {
+export const adminAtual = cache(async (): Promise<AdminAtual | null> => {
   const sb = await criarClienteServidor();
   const {
     data: { user },
@@ -60,7 +67,7 @@ export async function adminAtual(): Promise<AdminAtual | null> {
     .maybeSingle();
   if (!data) return null;
   return { id: data.usuario_id, nome: data.nome };
-}
+});
 
 export async function ehAdmin(): Promise<boolean> {
   return (await adminAtual()) !== null;
