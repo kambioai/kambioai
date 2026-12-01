@@ -43,6 +43,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 
 ## Fase 2 — Navegação instantânea
 - **Branch**: `f2-02-navegacao-rapida`
+- **Status**: ✅ Concluída (01/12/2026) — mesclada na `main`. Causa: sem `staleTimes` no `next.config`, cada troca de seção re-buscava layout + queries do servidor. Fix: `experimental.staleTimes { dynamic: 30, static: 180 }` (segmentos ficam no Router Cache do cliente → revisita/troca instantânea) + `membroAtual`/`adminAtual` no `cache()` do React (dedup por request). Seguro: os 9 pontos de escrita chamam `router.refresh()` → cache invalidado, sem dado velho. Vistoria verde (48 testes).
 - **Itens**:
   - **P4** — ~3s de atraso ao trocar de seção. Meta: com o app já carregado, a troca de tela é **imediata** (esqueleto na hora, prefetch das rotas, evitar refetch do que já foi lido, cache por sessão). O carregamento inicial (abrir o app) pode demorar; a troca durante o uso, não.
 - **Onde**: `src/components/navegacao/navegacao-perfil.tsx`, `app-shell.tsx`, as `page.tsx` do patrão/funcionário, camada `src/lib/dados/`.
@@ -174,7 +175,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 | Fase | Branch | Foco | Itens da lista |
 | --- | --- | --- | --- |
 | 1 ✅ | `f2-01-sessao-login` | Login/sessão quebrados | P1, P2(bug) |
-| 2 | `f2-02-navegacao-rapida` | Navegação instantânea | P4 |
+| 2 ✅ | `f2-02-navegacao-rapida` | Navegação instantânea | P4 |
 | 3 | `f2-03-onboarding-campos` | Onboarding: catálogo/custos/campos | M1, M1.1, M1.2, M1.3, M1.4, M1.5, M1.6, M1.8 |
 | 4 | `f2-04-onboarding-equipe-stripe` | Equipe no onboarding + Stripe extras | M1.7 |
 | 5 | `f2-05-estoque-modais` | Estoque: modais e UX | P3, M5.1, M5.2, M5.3 |
