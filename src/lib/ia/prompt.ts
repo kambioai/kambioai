@@ -49,7 +49,7 @@ VEÍCULOS/CLIENTES RECENTES (para reconhecer a placa falada):
 ${listaVeiculos || "(nenhum)"}
 
 REGRAS:
-- "intencao": uma de os_paga, os_abrir, os_atualizar, despesa, compra_estoque, atualizar_custo, pergunta, lembrete.
+- "intencao": uma de os_paga, os_abrir, os_atualizar, compra_estoque, atualizar_custo, pergunta, lembrete.
 - "transcricao": a frase transcrita, em português.
 - "veiculo": { placa (formato Mercosul ABC1D23 ou antigo ABC1234), modelo, confianca 0..1 } ou null.
 - "cliente": { nome } ou null.

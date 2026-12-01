@@ -109,40 +109,6 @@ export async function entregarOS(
   return { ok: true };
 }
 
-const despesaSchema = z.object({
-  descricao: z.string().min(1, "Descreva a despesa."),
-  valorCentavos: z.number().int().positive("Informe o valor."),
-  categoria: z.string().default(""),
-});
-
-/** Lança uma despesa (só patrão — RLS bloqueia funcionário). */
-export async function registrarDespesa(
-  entrada: z.infer<typeof despesaSchema>,
-): Promise<Resultado> {
-  const parsed = despesaSchema.safeParse(entrada);
-  if (!parsed.success) return { ok: false, erro: "Dados inválidos." };
-  const bloqueio = await garantirEscrita();
-  if (!bloqueio.ok) return bloqueio;
-
-  const sb = await criarClienteServidor();
-  const empresaId = await empresaDoUsuario(sb);
-  if (!empresaId) return { ok: false, erro: "Oficina não encontrada." };
-
-  const {
-    data: { user },
-  } = await sb.auth.getUser();
-
-  const { error } = await sb.from("despesas").insert({
-    descricao: parsed.data.descricao.trim(),
-    valor: parsed.data.valorCentavos,
-    categoria: parsed.data.categoria.trim() || null,
-    autor_id: user?.id ?? null,
-    empresa_id: empresaId,
-  });
-  if (error) return { ok: false, erro: "Não consegui lançar a despesa." };
-  return { ok: true };
-}
-
 const fechamentoSchema = z.object({
   // valores contados por forma (centavos)
   valores: z.object({

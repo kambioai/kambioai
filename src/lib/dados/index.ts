@@ -9,11 +9,10 @@
 // ONBOARDING (Fase 7) e nomes de autor/funcionário (Fase 10, tabela de perfis).
 
 import { formatarQuando } from "@/lib/datas";
+import { type FaixaData, type Periodo } from "@/lib/periodo";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import {
   catalogoMock,
-  custosFixosMock,
-  type CustoFixoMock,
   type ItemCatalogoMock,
   type ItemOrdemMock,
   type OrdemMock,
@@ -26,15 +25,20 @@ import type { FormaPagamento, Segmento, StatusOS, TipoItem } from "@/types";
 // Nome de autor ainda não resolvido (vem com a tabela de perfis na Fase 10).
 const AUTOR = "—";
 
-export type Periodo = "hoje" | "ontem" | "7dias" | "mes" | "tudo";
+// Período vive num módulo client-safe (src/lib/periodo) pra o filtro poder
+// importar sem puxar next/headers. Re-exporta aqui por compatibilidade.
+export { periodos } from "@/lib/periodo";
+export type { FaixaData, Periodo } from "@/lib/periodo";
 
-export const periodos: { chave: Periodo; rotulo: string }[] = [
-  { chave: "hoje", rotulo: "Hoje" },
-  { chave: "ontem", rotulo: "Ontem" },
-  { chave: "7dias", rotulo: "7 dias" },
-  { chave: "mes", rotulo: "Mês" },
-  { chave: "tudo", rotulo: "Tudo" },
-];
+/** Data (YYYY-MM-DD, fuso America/Sao_Paulo) de um ISO. */
+function dataLocal(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));
+}
 
 /** Dias (calendário, fuso America/Sao_Paulo) entre uma data e hoje. */
 function diasDesde(iso: string): number {
@@ -61,19 +65,16 @@ function primeiroDiaDoMesISO(): string {
   return `${ano}-${mes}-01T00:00:00-03:00`;
 }
 
-function dentroDoPeriodo(diasAtras: number, periodo: Periodo): boolean {
-  switch (periodo) {
-    case "hoje":
-      return diasAtras === 0;
-    case "ontem":
-      return diasAtras === 1;
-    case "7dias":
-      return diasAtras <= 6;
-    case "mes":
-      return diasAtras <= 30;
-    case "tudo":
-      return true;
+function noPeriodo(iso: string, periodo: Periodo, faixa?: FaixaData): boolean {
+  if (periodo === "personalizado") {
+    if (!faixa?.de || !faixa?.ate) return false;
+    const d = dataLocal(iso);
+    return d >= faixa.de && d <= faixa.ate;
   }
+  const dias = diasDesde(iso);
+  if (periodo === "hoje") return dias === 0;
+  if (periodo === "ontem") return dias === 1;
+  return dias <= 6; // 7 dias
 }
 
 // ----- Listagens simples -----
@@ -245,11 +246,6 @@ export async function listarTaxas(): Promise<TaxaMock[]> {
   }));
 }
 
-// ----- Onboarding (ainda fictício até a Fase 7) -----
-export async function listarCustosFixos(): Promise<CustoFixoMock[]> {
-  return custosFixosMock;
-}
-
 export async function listarCatalogoModelo(): Promise<ItemCatalogoMock[]> {
   return catalogoMock;
 }
@@ -260,37 +256,32 @@ export interface ResumoPainel {
   faturamentoCentavos: number;
   custosCentavos: number;
   taxasCentavos: number;
-  despesasCentavos: number;
   numeroOS: number;
 }
 
-export async function lerResumoPainel(periodo: Periodo): Promise<ResumoPainel> {
+export async function lerResumoPainel(
+  periodo: Periodo,
+  faixa?: FaixaData,
+): Promise<ResumoPainel> {
   const sb = await criarClienteServidor();
-  const [{ data: osData }, { data: despData }] = await Promise.all([
-    sb
-      .from("ordens_servico")
-      .select("total, custo_total, taxa, criado_em")
-      .eq("status", "entregue"),
-    sb.from("despesas").select("valor, criado_em"),
-  ]);
+  const { data: osData } = await sb
+    .from("ordens_servico")
+    .select("total, custo_total, taxa, criado_em")
+    .eq("status", "entregue");
 
   const entregues = (osData ?? []).filter((o) =>
-    dentroDoPeriodo(diasDesde(o.criado_em), periodo),
+    noPeriodo(o.criado_em, periodo, faixa),
   );
   const faturamentoCentavos = entregues.reduce((s, o) => s + o.total, 0);
   const custosCentavos = entregues.reduce((s, o) => s + o.custo_total, 0);
   const taxasCentavos = entregues.reduce((s, o) => s + o.taxa, 0);
-  const despesasCentavos = (despData ?? [])
-    .filter((d) => dentroDoPeriodo(diasDesde(d.criado_em), periodo))
-    .reduce((s, d) => s + d.valor, 0);
 
   return {
     faturamentoCentavos,
     custosCentavos,
     taxasCentavos,
-    despesasCentavos,
-    lucroCentavos:
-      faturamentoCentavos - custosCentavos - taxasCentavos - despesasCentavos,
+    // Despesas saíram do painel (PLAN-2 Fase 6): lucro = entrou − custos − taxas.
+    lucroCentavos: faturamentoCentavos - custosCentavos - taxasCentavos,
     numeroOS: entregues.length,
   };
 }
@@ -422,6 +413,26 @@ export async function lerContasDoMes(): Promise<ContasDoMes> {
   };
 }
 
+export interface CustoFixo {
+  id: string;
+  nome: string;
+  valorCentavos: number;
+}
+
+/** Custos fixos com id, para a tela de editar custos (listar/editar/excluir). */
+export async function listarCustosFixos(): Promise<CustoFixo[]> {
+  const sb = await criarClienteServidor();
+  const { data } = await sb
+    .from("custos_fixos")
+    .select("id, nome, valor")
+    .order("valor", { ascending: false });
+  return (data ?? []).map((c) => ({
+    id: c.id,
+    nome: c.nome,
+    valorCentavos: c.valor,
+  }));
+}
+
 // ----- Fechamento do dia -----
 export interface LinhaFechamento {
   forma: FormaPagamento;
@@ -477,32 +488,6 @@ export async function lerFechamentoHoje(): Promise<Fechamento> {
     porAutor,
     totalCentavos: hoje.reduce((s, o) => s + o.total, 0),
   };
-}
-
-// ----- Despesas -----
-export interface DespesaView {
-  id: string;
-  descricao: string;
-  valorCentavos: number;
-  categoria: string;
-  autor: string;
-}
-
-export async function listarDespesas(periodo: Periodo): Promise<DespesaView[]> {
-  const sb = await criarClienteServidor();
-  const { data } = await sb
-    .from("despesas")
-    .select("id, descricao, valor, categoria, criado_em")
-    .order("criado_em", { ascending: false });
-  return (data ?? [])
-    .filter((d) => dentroDoPeriodo(diasDesde(d.criado_em), periodo))
-    .map((d) => ({
-      id: d.id,
-      descricao: d.descricao,
-      valorCentavos: d.valor,
-      categoria: d.categoria ?? "",
-      autor: AUTOR,
-    }));
 }
 
 // ----- Conta -----

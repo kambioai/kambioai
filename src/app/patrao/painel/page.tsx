@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { Bell, Car, Package, TriangleAlert } from "lucide-react";
+import { Car, Package, TriangleAlert } from "lucide-react";
 
 import { BuscaPlaca } from "@/components/busca-placa";
-import { DespesaRapida } from "@/components/despesa-rapida";
 import { FiltrosPeriodo } from "@/components/filtros-periodo";
 import { GraficoLucro } from "@/components/grafico-lucro";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
@@ -13,12 +12,10 @@ import {
   lerContasDoMes,
   lerResumoPainel,
   listarAlertas,
-  listarLembretes,
   listarLucroPorDia,
-  listarOrdens,
   listarOrdensAbertas,
-  listarRanking,
   periodos,
+  type FaixaData,
   type Periodo,
 } from "@/lib/dados";
 import { rotuloStatus } from "@/lib/rotulos";
@@ -34,24 +31,27 @@ const CORES_BARRA = [
 export default async function Painel({
   searchParams,
 }: {
-  searchParams: Promise<{ periodo?: string }>;
+  searchParams: Promise<{ periodo?: string; de?: string; ate?: string }>;
 }) {
   const sp = await searchParams;
-  const periodo: Periodo = periodos.some((p) => p.chave === sp.periodo)
-    ? (sp.periodo as Periodo)
-    : "7dias";
+  // M2.9: o padrão é "Hoje" (não mais 7 dias).
+  const ehPersonalizado = sp.periodo === "personalizado" && !!sp.de && !!sp.ate;
+  const periodo: Periodo = ehPersonalizado
+    ? "personalizado"
+    : periodos.some((p) => p.chave === sp.periodo)
+      ? (sp.periodo as Periodo)
+      : "hoje";
+  const faixa: FaixaData | undefined = ehPersonalizado
+    ? { de: sp.de as string, ate: sp.ate as string }
+    : undefined;
 
-  const [resumo, lucroDia, ranking, alertas, lembretes, contas, abertas, ordens] =
-    await Promise.all([
-      lerResumoPainel(periodo),
-      listarLucroPorDia(),
-      listarRanking(),
-      listarAlertas(),
-      listarLembretes(),
-      lerContasDoMes(),
-      listarOrdensAbertas(),
-      listarOrdens(),
-    ]);
+  const [resumo, lucroDia, alertas, contas, abertas] = await Promise.all([
+    lerResumoPainel(periodo, faixa),
+    listarLucroPorDia(),
+    listarAlertas(),
+    lerContasDoMes(),
+    listarOrdensAbertas(),
+  ]);
 
   return (
     <section className="space-y-5">
@@ -60,7 +60,12 @@ export default async function Painel({
       </h1>
 
       <BuscaPlaca />
-      <FiltrosPeriodo atual={periodo} base="/patrao/painel" />
+      <FiltrosPeriodo
+        atual={periodo}
+        base="/patrao/painel"
+        de={faixa?.de}
+        ate={faixa?.ate}
+      />
 
       <Cartao variante="lucro">
         <CartaoTitulo className="text-white/80">Lucro no período</CartaoTitulo>
@@ -71,7 +76,6 @@ export default async function Painel({
         <Numero rotulo="Entrou" centavos={resumo.faturamentoCentavos} />
         <Numero rotulo="Custos" centavos={resumo.custosCentavos} />
         <Numero rotulo="Taxas" centavos={resumo.taxasCentavos} />
-        <Numero rotulo="Despesas" centavos={resumo.despesasCentavos} />
         <Cartao>
           <CartaoTitulo>OS pagas</CartaoTitulo>
           <p className="font-grotesk text-titulo font-bold text-principal">
@@ -90,24 +94,26 @@ export default async function Painel({
         <div className="mb-3 flex items-center justify-between gap-3">
           <CartaoTitulo>Contas do mês</CartaoTitulo>
           <Button asChild variant="secundario" size="sm">
-            <Link href="/patrao/conta">Editar custos</Link>
+            <Link href="/patrao/custos">Editar custos</Link>
           </Button>
         </div>
         <p className="mb-2 font-grotesk text-titulo font-bold text-principal">
           <ValorReais centavos={contas.totalCentavos} />
         </p>
-        <div className="flex h-3 w-full overflow-hidden rounded-full bg-fundo">
-          {contas.itens.map((item, i) => (
-            <div
-              key={item.nome}
-              className={CORES_BARRA[i % CORES_BARRA.length]}
-              style={{
-                width: `${(item.valorCentavos / contas.totalCentavos) * 100}%`,
-              }}
-              title={item.nome}
-            />
-          ))}
-        </div>
+        {contas.totalCentavos > 0 ? (
+          <div className="flex h-3 w-full overflow-hidden rounded-full bg-fundo">
+            {contas.itens.map((item, i) => (
+              <div
+                key={item.nome}
+                className={CORES_BARRA[i % CORES_BARRA.length]}
+                style={{
+                  width: `${(item.valorCentavos / contas.totalCentavos) * 100}%`,
+                }}
+                title={item.nome}
+              />
+            ))}
+          </div>
+        ) : null}
         <ul className="mt-3 space-y-1">
           {contas.itens.map((item) => (
             <li
@@ -115,10 +121,7 @@ export default async function Painel({
               className="flex items-center justify-between gap-3 text-legenda"
             >
               <span className="text-texto-secundario">{item.nome}</span>
-              <ValorReais
-                centavos={item.valorCentavos}
-                className="text-texto"
-              />
+              <ValorReais centavos={item.valorCentavos} className="text-texto" />
             </li>
           ))}
         </ul>
@@ -152,37 +155,6 @@ export default async function Painel({
           </ul>
         )}
       </div>
-
-      {/* Lembretes */}
-      {lembretes.length > 0 ? (
-        <div className="space-y-2">
-          <h2 className="font-grotesk text-titulo font-bold text-principal">
-            Lembretes
-          </h2>
-          <ul className="space-y-2">
-            {lembretes.map((l) => (
-              <li
-                key={l.id}
-                className="flex items-start gap-3 rounded-xl border border-linha bg-superficie px-4 py-3"
-              >
-                <Bell
-                  className={`mt-0.5 h-5 w-5 shrink-0 ${l.vencido ? "text-destaque" : "text-texto-secundario"}`}
-                  aria-hidden="true"
-                />
-                <div className="min-w-0">
-                  <p className="text-corpo text-texto">{l.texto}</p>
-                  <p className="text-legenda text-texto-secundario">
-                    {l.quandoRotulo}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {/* Lançar despesa */}
-      <DespesaRapida />
 
       {/* Pátio */}
       <div className="space-y-2">
@@ -219,61 +191,6 @@ export default async function Painel({
             ))}
           </ul>
         )}
-      </div>
-
-      {/* Ranking de serviços */}
-      <Cartao>
-        <CartaoTitulo>Serviços que mais saem</CartaoTitulo>
-        <ol className="mt-2 space-y-2">
-          {ranking.map((s, i) => (
-            <li
-              key={s.nome}
-              className="flex items-center justify-between gap-3 text-corpo"
-            >
-              <span className="text-texto">
-                <span className="mr-2 text-texto-secundario">{i + 1}.</span>
-                {s.nome}
-              </span>
-              <span className="font-medium text-texto-secundario">
-                {s.quantidade}×
-              </span>
-            </li>
-          ))}
-        </ol>
-      </Cartao>
-
-      {/* Últimos lançamentos */}
-      <div className="space-y-2">
-        <h2 className="font-grotesk text-titulo font-bold text-principal">
-          Últimos lançamentos
-        </h2>
-        <ul className="divide-y divide-linha overflow-hidden rounded-2xl border border-linha bg-superficie">
-          {ordens.map((os) => (
-            <li key={os.id}>
-              <Link
-                href={`/patrao/os/${os.id}`}
-                className="flex items-center justify-between gap-3 px-4 py-3 outline-none hover:bg-fundo focus-visible:bg-fundo"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-texto">
-                    {os.placa} · {os.modelo}
-                  </p>
-                  <p className="text-legenda text-texto-secundario">
-                    {rotuloStatus[os.status]}
-                  </p>
-                </div>
-                {os.totalCentavos > 0 ? (
-                  <ValorReais
-                    centavos={os.totalCentavos}
-                    className="text-principal"
-                  />
-                ) : (
-                  <span className="text-legenda text-texto-secundario">—</span>
-                )}
-              </Link>
-            </li>
-          ))}
-        </ul>
       </div>
     </section>
   );

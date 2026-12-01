@@ -8,7 +8,6 @@ export const intencoes = [
   "os_paga",
   "os_abrir",
   "os_atualizar",
-  "despesa",
   "compra_estoque",
   "atualizar_custo",
   "pergunta",
