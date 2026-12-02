@@ -180,14 +180,22 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 - **Depende de**: Fase 6 (remoção do bloco de lembretes do Painel).
 - **Pronto quando**: lembrete chega como push nativo; avisos vêm ligados com permissão; desativar pede confirmação.
 
-## Fase 11 — Equipe e Conta: ajustes finais
-- **Branch**: `f2-11-equipe-conta`
+## Fase 11 — Equipe e Conta: ajustes finais ✅
+- **Branch**: `f2-11-equipe-conta` (+ `f2-11b-plano-equipe-manual`)
+- **Status**: ✅ Concluída (02/12/2026) — mesclada na `main`. **M6.1**: botão "Convidar" já branco (variante `principal` + fix do `cn()` da Fase 6). **M6.2**: `criarConvite` avisa se o e-mail já tem conta no Kambio (busca em `membros` por e-mail, service role, `ilike` sem maiúsculas) — não gera convite que o cadastro recusaria depois. **M6.3**: desativar/reativar/excluir passam pelo `ModalConfirmacao`; novo botão **Excluir** (`excluirFuncionario`) apaga a conta via service role — a FK `membros.usuario_id → auth.users ON DELETE CASCADE` remove vínculo e push, e as OS ficam no histórico (`autor_id` nulo). Cartão do funcionário reflui pra 360px. **+ Fase 11b** (abaixo). Vistoria verde (52 testes).
 - **Itens**:
   - **M6.1** — texto do botão "convidar" em **branco** (hoje preto, sem contraste).
   - **M6.2** — **validar e-mail** no convite: se já existir conta com aquele e-mail, avisar; senão, enviar o link (já funciona).
   - **M6.3** — **modal de confirmação** em "desativar/reativar"; adicionar botão **"excluir"** funcionário.
-- **Onde**: `src/components/equipe/gerenciar-equipe.tsx`, `src/server/funcionario.ts` e rotas de convite.
+- **Onde**: `src/components/equipe/gerenciar-equipe.tsx`, `src/server/equipe.ts` e rotas de convite.
 - **Pronto quando**: botão legível; convite avisa e-mail existente; desativar pede confirmação; excluir funciona.
+
+### Fase 11b — Plano só muda na Conta (bug: desativar rebaixava sozinho)
+- **Branch**: `f2-11b-plano-equipe-manual` (fecha junto com a Fase 11).
+- **Bug (feedback do dono)**: desativar/excluir funcionário chamava `sincronizarAssinaturaFuncionarios`, que gravava `empresas.plano = planoPorFuncionarios(vagas)` (`0 → basico`) e trocava o item base no Stripe → caía pro cadeado da Equipe mesmo com funcionários restantes.
+- **Correção**: a sincronização passou a ajustar **só a quantidade de "funcionário adicional"** (3º+) e **nunca** toca no plano nem no item base. Desativar/excluir — até 0 funcionários — mantém o **PRO ativo**.
+- **Troca de plano explícita (só na Conta)**: `GerenciarPlano` abaixo de "Gerenciar assinatura" — **upgrade** (Básico→PRO, `atualizarParaPro`) e **downgrade** (PRO→Básico, `rebaixarParaBasico`) com **modal + palavra-chave "confirmar"**. O downgrade desativa a equipe na hora (acesso cortado) preservando o histórico (app de cada um + lançamentos no Pátio) e cancela convites pendentes.
+- **Onde**: `src/server/assinatura.ts`, `src/components/assinatura/gerenciar-plano.tsx`, `src/app/patrao/conta/page.tsx`.
 
 ---
 
@@ -205,7 +213,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 | 8 ✅ | `f2-08-voz-ux` | Voz: cartão/gravação + motor Groq (structured outputs) + fluidez + placa livre + orçamento auto | M4, M4.1, M4.2, M4.4 + extras (M4.6, parte de M4.3/M4.7) |
 | 9 ✅ | `f2-09-voz-inteligencia` | Voz: inteligência e robustez (autocorreção + cadastrar item inline) | M4.3, M4.6, M4.7 |
 | 10 ✅ | `f2-10-push-lembretes` | Lembretes → push nativo (+ push OS paga/status, fix segurança papel, áudio nativo mobile) | M4.5, M7.1, M7.2 |
-| 11 | `f2-11-equipe-conta` | Equipe e Conta: ajustes | M6.1, M6.2, M6.3 |
+| 11 ✅ | `f2-11-equipe-conta` (+ `f2-11b-plano-equipe-manual`) | Equipe/Conta: e-mail no convite, confirmação+excluir, plano só muda na Conta | M6.1, M6.2, M6.3 |
 
 ---
 
