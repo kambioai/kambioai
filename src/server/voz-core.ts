@@ -11,7 +11,7 @@ import {
   type TotaisOS,
 } from "@/lib/dinheiro/calculo";
 import { formatarQuando } from "@/lib/datas";
-import { normalizarPlaca, placaValida } from "@/lib/placa";
+import { placaMaiuscula } from "@/lib/placa";
 import { rotuloPagamento } from "@/lib/rotulos";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { criarClienteServico } from "@/lib/supabase/service";
@@ -173,9 +173,15 @@ export function intentDaResposta(r: RespostaIa): IntentOS {
     forma: r.pagamento?.forma ?? null,
     parcelas: r.pagamento?.parcelas ?? 1,
     totalFaladoReais: r.total_falado,
+    // Sem forma de pagamento = ORÇAMENTO (a pessoa não disse como pagou). Com
+    // pagamento = entregue (paga). "os_atualizar" mantém o status falado
+    // (ex.: "ficou pronto"). — PLAN-2 Fase 8.
     status:
-      r.status ??
-      (r.intencao === "os_paga" || r.pagamento ? "entregue" : "orcamento"),
+      r.intencao === "os_atualizar"
+        ? (r.status ?? "em_servico")
+        : r.pagamento?.forma
+          ? "entregue"
+          : "orcamento",
     transcricao: r.transcricao,
   };
 }
@@ -268,9 +274,8 @@ export function processar(
   });
 
   // avisos de campos duvidosos / faltando
-  if (intent.placa && !placaValida(intent.placa)) {
-    avisos.push("A placa parece inválida — confira.");
-  }
+  // (Placa não é mais validada por formato — sobe como foi dita, em maiúsculas,
+  // e o usuário corrige no cartão se precisar — PLAN-2 Fase 8.)
   if (!intent.forma && intent.status === "entregue") {
     avisos.push("Como foi o pagamento?");
   }
@@ -278,15 +283,17 @@ export function processar(
     avisos.push("Não reconheci nenhum item — confira.");
   }
 
+  // Sem forma de pagamento, a tag mostra "Orçamento" (não um traço): é uma OS
+  // sem pagamento ainda. — PLAN-2 Fase 8.
   const pagamentoRotulo = intent.forma
     ? `${rotuloPagamento[intent.forma]}${intent.parcelas > 1 ? ` ${intent.parcelas}×` : ""}`
-    : "—";
+    : "Orçamento";
 
   return {
     resolvidos,
     totais,
     cartao: {
-      placa: intent.placa ? normalizarPlaca(intent.placa) : null,
+      placa: intent.placa ? placaMaiuscula(intent.placa) : null,
       modelo: intent.modelo,
       cliente: intent.clienteNome,
       pagamentoRotulo,
@@ -350,7 +357,7 @@ export function montarCartaoLembrete(r: RespostaIa): CartaoLembrete {
     texto,
     quandoISO,
     quandoRotulo: formatarQuando(quandoISO),
-    placa: r.veiculo?.placa ? normalizarPlaca(r.veiculo.placa) : null,
+    placa: r.veiculo?.placa ? placaMaiuscula(r.veiculo.placa) : null,
     avisos,
   };
 }

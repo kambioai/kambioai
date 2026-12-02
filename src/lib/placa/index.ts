@@ -11,6 +11,15 @@ export function normalizarPlaca(placa: string): string {
     .replace(/[^A-Z0-9]/g, "");
 }
 
+/**
+ * Placa só em MAIÚSCULAS, SEM validar formato (PLAN-2 Fase 8): o usuário pode
+ * falar uma placa fora do padrão (ex.: "SSW 00") e ela sobe assim mesmo pra ser
+ * corrigida no cartão. Mantém só o "capslock" e tira espaços nas pontas.
+ */
+export function placaMaiuscula(placa: string): string {
+  return placa.trim().toUpperCase();
+}
+
 /** Placa válida no formato Mercosul ou antigo. */
 export function placaValida(placa: string): boolean {
   const p = normalizarPlaca(placa);

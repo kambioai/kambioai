@@ -139,8 +139,13 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 
 # BLOCO 6 — Voz (Falar)
 
-## Fase 8 — Voz: cartão de confirmação e gravação
+## Fase 8 — Voz: cartão de confirmação e gravação ✅
 - **Branch**: `f2-08-voz-ux`
+- **Status**: ✅ Concluída (01/12/2026) — mesclada na `main`. **M4**: "Corrigir" abre **modal de edição** (OS: placa/modelo/cliente/pagamento/itens/total, recalculado no servidor via `/api/voz/recalcular`; lembrete: texto/data/placa) em vez de apagar; botões full-width no mobile. **M4.1**: botão **Cancelar** na gravação (não chama a IA). **M4.2**: **3 exemplos** (OS/Orçamento/Lembrete) à esquerda. **M4.4**: **timer** visível (0:00–1:00); áudio só vai quando o usuário manda.
+  - **Troca de motor de IA** (feedback do dono, idas e vindas): Gemini 3.1→3.5 (pendurava p/ contas novas) → OpenAI (gpt-4o-transcribe/mini, structured outputs) → **revertido a pedido** → ficou no **Groq** (`whisper-large-v3-turbo` + `gpt-oss-120b`). Chaves Groq/OpenAI no `.env.local` (OpenAI sem uso).
+  - **Fluidez (análise linha a linha)**: JSON travado com **Structured Outputs (`json_schema`)** no gpt-oss (fim do "formato inválido → retry refaz tudo"); **transcreve 1× só** (retry só na interpretação); **sem a "dica"** do Whisper; **match de item por significado** (resolve catálogo sem sinônimo); **captura de áudio** com warm-up + sem noise-suppression (a placa não some).
+  - **Extras**: **placa livre** (sem validação de formato, só MAIÚSCULAS — `placaMaiuscula`); **sem pagamento = Orçamento** (status + tag "Orçamento" no lugar do "—").
+  - Já adianta itens da Fase 9: **M4.6** (silêncio → "Não ouvi nada"), parte de **M4.3** (placa) e parte de **M4.7** (item fora do catálogo casado por significado — falta só o "Cadastrar item" inline). Vistoria verde (52 testes).
 - **Itens**:
   - **M4 (bug)** — o botão **"corrigir"** hoje volta pra tela e **apaga tudo**; deve abrir um **modal de edição** dos itens. Os botões "cadastrar agora" e "corrigir" estão **finos/pequenos no mobile** — deixar responsivos.
   - **M4.1** — botão **"cancelar"** durante a gravação (descarta sem gastar token da IA).
@@ -151,6 +156,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 
 ## Fase 9 — Voz: inteligência e robustez
 - **Branch**: `f2-09-voz-inteligencia`
+- **Já feito na Fase 8**: **M4.6** (silêncio → "Não ouvi nada. Fale de novo."); parte de **M4.3** (placa livre + sempre extraída); parte de **M4.7** (item fora do catálogo casado por significado). **Falta** aqui: autocorreção na fala ("errei, é a placa X") e o botão **"Cadastrar item"** inline (M4.7).
 - **Itens**:
   - **M4.3** — IA entende frase mais longa e **autocorreção** na fala (ex.: "errei, não é essa placa, é a X") → usar a placa certa. (Parte da lentidão já foi resolvida ao desligar o "pensamento"; aqui é ajuste de **prompt**.)
   - **M4.6 (bug)** — áudio **vazio/silêncio** hoje faz a IA **alucinar** uma OS falsa; deve devolver **"Não ouvi nada, fale novamente"**.
@@ -194,7 +200,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 | 5 ✅ | `f2-05-estoque-modais` | Estoque: modais e UX + sem setinhas | P3, M5.1, M5.2, M5.3 |
 | 6 | `f2-06-painel-limpeza` | Painel: limpeza/filtros/custos | M2.1, M2.2, M2.3, M2.5, M2.7(parte), M2.9, M4.5(parte) |
 | 7 ✅ | `f2-07-navegacao-estrutura` (+ `f2-07b-fechamento-historico`) | Fechamento/Estoque/Pátio + sino + sidebar + abas/Histórico do Fechamento | M2.4, M2.6, M2.7, M2.8, #3 + Histórico |
-| 8 | `f2-08-voz-ux` | Voz: cartão e gravação | M4, M4.1, M4.2, M4.4 |
+| 8 ✅ | `f2-08-voz-ux` | Voz: cartão/gravação + motor Groq (structured outputs) + fluidez + placa livre + orçamento auto | M4, M4.1, M4.2, M4.4 + extras (M4.6, parte de M4.3/M4.7) |
 | 9 | `f2-09-voz-inteligencia` | Voz: inteligência e robustez | M4.3, M4.6, M4.7 |
 | 10 | `f2-10-push-lembretes` | Lembretes → push nativo | M4.5, M7.1, M7.2 |
 | 11 | `f2-11-equipe-conta` | Equipe e Conta: ajustes | M6.1, M6.2, M6.3 |

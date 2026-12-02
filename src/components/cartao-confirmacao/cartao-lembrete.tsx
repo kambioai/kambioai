@@ -51,7 +51,7 @@ export function CartaoLembrete({
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button
           variant="principal"
-          className="flex-1"
+          className="w-full sm:flex-1"
           onClick={onConfirmar}
           disabled={salvando}
         >
@@ -59,7 +59,7 @@ export function CartaoLembrete({
         </Button>
         <Button
           variant="secundario"
-          className="flex-1"
+          className="w-full sm:flex-1"
           onClick={onCorrigir}
           disabled={salvando}
         >

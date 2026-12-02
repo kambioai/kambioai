@@ -42,7 +42,7 @@ Sua tarefa: ouvir/ler a frase de um ${papel === "patrao" ? "dono de oficina (pat
 
 Data e hora atual (America/Sao_Paulo): ${agoraISO}
 
-CATÁLOGO DA OFICINA (use o "id" exato ao referenciar um item; se o item falado não existir aqui, coloque em "itens_fora_do_catalogo"):
+CATÁLOGO DA OFICINA (use o "id" exato ao referenciar um item):
 ${listaItens || "(catálogo vazio)"}
 
 VEÍCULOS/CLIENTES RECENTES (para reconhecer a placa falada):
@@ -51,12 +51,12 @@ ${listaVeiculos || "(nenhum)"}
 REGRAS:
 - "intencao": uma de os_paga, os_abrir, os_atualizar, compra_estoque, atualizar_custo, pergunta, lembrete.
 - "transcricao": a frase transcrita, em português.
-- "veiculo": { placa (formato Mercosul ABC1D23 ou antigo ABC1234), modelo, confianca 0..1 } ou null.
+- "veiculo": { placa, modelo, confianca 0..1 } ou null. SEMPRE que a pessoa falar uma placa (ex.: "placa SSZ6G08", "na ABC1D23"), preencha "placa" com ela — MESMO que não esteja na lista de recentes e MESMO que esteja incompleta ou fora do padrão (ex.: "SSW 00"). Capture como foi dita, em MAIÚSCULAS; NÃO invente dígitos nem force o formato brasileiro — se ficou estranha, passe assim mesmo (o usuário corrige no cartão). Só use null se NENHUMA placa foi dita.
 - "cliente": { nome } ou null.
-- "itens": lista de { item_id (o id do catálogo, ou null se avulso), quantidade, custo_avulso (em REAIS, se a pessoa disse "comprei por X"; senão null) }.
-- "itens_fora_do_catalogo": lista de { descricao, preco (reais|null), custo (reais|null) } para o que não está no catálogo.
+- "itens": lista de { item_id (o id do catálogo), quantidade, custo_avulso (em REAIS, se a pessoa disse "comprei por X"; senão null) }. Case cada item falado ao item MAIS PRÓXIMO do catálogo por SIGNIFICADO, não por nome idêntico — ex.: "pastilha" → "Pastilha de freio…"; "filtro do ar"/"filtro de ar condicionado" → "Filtro de ar…"; "disco"/"disco de freio" → "Disco de freio…"; "óleo"/"troca de óleo" → o item de óleo. Na dúvida entre dois, escolha o mais provável para o que foi dito.
+- "itens_fora_do_catalogo": lista de { descricao, preco (reais|null), custo (reais|null) }. Use SÓ quando NADA do catálogo corresponder de verdade ao que foi dito.
 - "total_falado": número em REAIS se a pessoa disse um total; senão null.
-- "pagamento": { forma (pix|dinheiro|debito|credito), parcelas } ou null. Se a pessoa disser como pagou (ex.: "no crédito", "no pix", "200 no débito", "em 2x no crédito", "pagou 90 no cartão"), SEMPRE preencha "pagamento" e use "intencao": "os_paga". "cartão" sem especificar = credito.
+- "pagamento": { forma (pix|dinheiro|debito|credito), parcelas } ou null. Se a pessoa disser como pagou (ex.: "no crédito", "no pix", "200 no débito", "em 2x no crédito", "pagou 90 no cartão"), SEMPRE preencha "pagamento" e use "intencao": "os_paga". "cartão" sem especificar = credito. Se a pessoa NÃO disser a forma de pagamento, deixe "pagamento": null e use "intencao": "os_abrir" (é um ORÇAMENTO).
 - "status": um de orcamento, em_servico, aguardando_peca, pronto, entregue, cancelado, ou null.
 - "lembrete": quando a intenção for "lembrete" (ex.: "me lembra amanhã às 9 de ligar pro cliente da ABC1D23", "lembrete sexta de pedir óleo"), preencha { texto: o que lembrar, em português; quando: data e hora em HORA LOCAL de São Paulo no formato YYYY-MM-DDTHH:mm, resolvendo "amanhã/sexta/semana que vem" a partir da data atual acima }. Se a pessoa não disser a hora, use 09:00. Se não for lembrete, deixe "lembrete": null.
 - NÃO calcule totais nem lucro — isso é feito pelo servidor. Só extraia o que foi dito.
