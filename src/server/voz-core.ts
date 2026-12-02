@@ -199,7 +199,13 @@ export interface CartaoVoz {
   modelo: string | null;
   cliente: string | null;
   pagamentoRotulo: string;
-  itens: { descricao: string; quantidade: number; precoCentavos: number }[];
+  itens: {
+    descricao: string;
+    quantidade: number;
+    precoCentavos: number;
+    /** true = não casou com o catálogo (M4.7: botão "Cadastrar item"). */
+    foraDoCatalogo: boolean;
+  }[];
   totalCentavos: number;
   custoTotalCentavos: number;
   taxaCentavos: number;
@@ -301,6 +307,7 @@ export function processar(
         descricao: r.descricao,
         quantidade: r.quantidade,
         precoCentavos: r.precoCentavos,
+        foraDoCatalogo: r.itemId === null,
       })),
       totalCentavos: totais.totalCentavos,
       // esconde custo/lucro do funcionário (não vão nem no JSON)

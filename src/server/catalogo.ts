@@ -33,8 +33,11 @@ export type EntradaItem = z.infer<typeof itemSchema>;
 export type EntradaItemEdicao = z.infer<typeof atualizarSchema>;
 
 type Resultado = { ok: true } | { ok: false; erro: string };
+type ResultadoComId = { ok: true; id: string } | { ok: false; erro: string };
 
-export async function adicionarItem(entrada: EntradaItem): Promise<Resultado> {
+export async function adicionarItem(
+  entrada: EntradaItem,
+): Promise<ResultadoComId> {
   const parsed = itemSchema.safeParse(entrada);
   if (!parsed.success) return { ok: false, erro: "Dados do item inválidos." };
   const bloqueio = await garantirEscrita();
@@ -49,18 +52,22 @@ export async function adicionarItem(entrada: EntradaItem): Promise<Resultado> {
   if (!emp) return { ok: false, erro: "Oficina não encontrada." };
 
   const d = parsed.data;
-  const { error } = await sb.from("catalogo_itens").insert({
-    nome: d.nome.trim(),
-    tipo: d.tipo,
-    custo: d.tipo === "servico" ? 0 : d.custoCentavos,
-    preco: d.precoCentavos,
-    estoque: d.tipo === "servico" ? 0 : d.estoque,
-    estoque_minimo: d.tipo === "servico" ? 0 : d.estoqueMinimo,
-    descricao: descricaoDe(d.tipo, d.descricao),
-    empresa_id: emp.id,
-  });
-  if (error) return { ok: false, erro: "Não consegui adicionar o item." };
-  return { ok: true };
+  const { data, error } = await sb
+    .from("catalogo_itens")
+    .insert({
+      nome: d.nome.trim(),
+      tipo: d.tipo,
+      custo: d.tipo === "servico" ? 0 : d.custoCentavos,
+      preco: d.precoCentavos,
+      estoque: d.tipo === "servico" ? 0 : d.estoque,
+      estoque_minimo: d.tipo === "servico" ? 0 : d.estoqueMinimo,
+      descricao: descricaoDe(d.tipo, d.descricao),
+      empresa_id: emp.id,
+    })
+    .select("id")
+    .single();
+  if (error || !data) return { ok: false, erro: "Não consegui adicionar o item." };
+  return { ok: true, id: data.id };
 }
 
 export async function atualizarItem(
