@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { garantirEscrita } from "@/lib/permissoes";
-import { placaValida, normalizarPlaca } from "@/lib/placa";
+import { placaMaiuscula } from "@/lib/placa";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { carregarContexto, intentSchema, processar } from "@/server/voz-core";
 
@@ -34,8 +34,8 @@ export async function POST(req: Request) {
   // Resolve/cria o veículo (e cliente, se houver nome).
   let veiculoId: string | null = null;
   let clienteId: string | null = null;
-  if (intent.placa && placaValida(intent.placa)) {
-    const placa = normalizarPlaca(intent.placa);
+  if (intent.placa && intent.placa.trim()) {
+    const placa = placaMaiuscula(intent.placa);
     const { data: existente } = await sb
       .from("veiculos")
       .select("id")

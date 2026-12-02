@@ -1,17 +1,109 @@
 import "server-only";
 
-import { GoogleGenAI } from "@google/genai";
+import { intencoes, statusOs, validarRespostaIa, type RespostaIa } from "./schema";
 
-import { validarRespostaIa, type RespostaIa } from "./schema";
+// Cliente de IA de voz (CLAUDE.md §6) — GROQ, com Structured Outputs.
+// Pipeline em 2 passos:
+//   1) Whisper-large-v3-turbo : áudio → texto (rápido, ótimo pt-BR).
+//   2) gpt-oss-120b + JSON SCHEMA : texto → JSON GARANTIDO no esquema.
+// A transcrição roda UMA vez (com 1 tentativa extra em caso de exceção); só a
+// interpretação repete. Assim um erro de formato não re-transcreve o áudio.
 
-// Cliente Gemini (CLAUDE.md §6). Só servidor — usa GEMINI_API_KEY.
-// O modelo é configurável por env; confirmamos o id exato ao testar com a chave.
-const MODELO = process.env.GEMINI_MODELO ?? "gemini-3.1-flash-lite";
+const BASE = "https://api.groq.com/openai/v1";
+const MODELO_LLM = process.env.GROQ_MODELO ?? "openai/gpt-oss-120b";
+const MODELO_STT = process.env.GROQ_MODELO_STT ?? "whisper-large-v3-turbo";
 
-// Teto de tempo por chamada ao Gemini. Com o "pensamento" desligado uma OS
-// falada responde em ~2-4s; 12s é folga de sobra e evita que uma chamada
-// travada pendure a tela (antes chegava a 25s+).
-const TEMPO_LIMITE_MS = 12_000;
+const TEMPO_LLM_MS = 15_000;
+const TEMPO_STT_MS = 25_000;
+
+// Esquema JSON travado (Structured Outputs). Espelha o Zod de ./schema.
+// strict:true exige todas as props em "required" e additionalProperties:false.
+const JSON_SCHEMA = {
+  name: "resposta_os",
+  strict: true,
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "intencao",
+      "transcricao",
+      "veiculo",
+      "cliente",
+      "itens",
+      "itens_fora_do_catalogo",
+      "total_falado",
+      "pagamento",
+      "status",
+      "lembrete",
+    ],
+    properties: {
+      intencao: { type: "string", enum: [...intencoes] },
+      transcricao: { type: "string" },
+      veiculo: {
+        type: ["object", "null"],
+        additionalProperties: false,
+        required: ["placa", "modelo", "confianca"],
+        properties: {
+          placa: { type: "string" },
+          modelo: { type: ["string", "null"] },
+          confianca: { type: ["number", "null"] },
+        },
+      },
+      cliente: {
+        type: ["object", "null"],
+        additionalProperties: false,
+        required: ["nome"],
+        properties: { nome: { type: "string" } },
+      },
+      itens: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["item_id", "quantidade", "custo_avulso"],
+          properties: {
+            item_id: { type: ["string", "null"] },
+            quantidade: { type: ["integer", "null"] },
+            custo_avulso: { type: ["number", "null"] },
+          },
+        },
+      },
+      itens_fora_do_catalogo: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["descricao", "preco", "custo"],
+          properties: {
+            descricao: { type: "string" },
+            preco: { type: ["number", "null"] },
+            custo: { type: ["number", "null"] },
+          },
+        },
+      },
+      total_falado: { type: ["number", "null"] },
+      pagamento: {
+        type: ["object", "null"],
+        additionalProperties: false,
+        required: ["forma", "parcelas"],
+        properties: {
+          forma: { type: "string", enum: ["pix", "dinheiro", "debito", "credito"] },
+          parcelas: { type: ["integer", "null"] },
+        },
+      },
+      status: { type: ["string", "null"], enum: [...statusOs, null] },
+      lembrete: {
+        type: ["object", "null"],
+        additionalProperties: false,
+        required: ["texto", "quando"],
+        properties: {
+          texto: { type: "string" },
+          quando: { type: ["string", "null"] },
+        },
+      },
+    },
+  },
+} as const;
 
 export interface UsoIa {
   tokensEntrada: number;
@@ -22,100 +114,163 @@ export type ResultadoIa =
   | { ok: true; dados: RespostaIa; uso: UsoIa }
   | { ok: false; erro: string };
 
-function cliente(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("GEMINI_API_KEY não configurada.");
-  return new GoogleGenAI({ apiKey });
+function chave(): string {
+  const k = process.env.GROQ_API_KEY;
+  if (!k) throw new Error("GROQ_API_KEY não configurada.");
+  return k;
 }
 
-interface Parte {
-  text?: string;
-  inlineData?: { mimeType: string; data: string };
-}
+/** Transcreve áudio (base64) via Whisper no Groq. Retorna o texto falado. */
+async function transcrever(
+  audioBase64: string,
+  mimeType: string,
+): Promise<string> {
+  const buf = Buffer.from(audioBase64, "base64");
+  const ext = mimeType.includes("wav")
+    ? "wav"
+    : mimeType.includes("webm")
+      ? "webm"
+      : mimeType.includes("mp3") || mimeType.includes("mpeg")
+        ? "mp3"
+        : "m4a";
+  const form = new FormData();
+  form.append("file", new Blob([buf], { type: mimeType || "audio/wav" }), `fala.${ext}`);
+  form.append("model", MODELO_STT);
+  form.append("language", "pt");
+  form.append("response_format", "json");
+  form.append("temperature", "0");
 
-async function gerar(partes: Parte[]): Promise<ResultadoIa> {
-  const ai = cliente();
-
-  async function umaTentativa(): Promise<ResultadoIa> {
-    const resp = await ai.models.generateContent({
-      model: MODELO,
-      contents: [{ role: "user", parts: partes }],
-      config: {
-        responseMimeType: "application/json",
-        temperature: 0,
-        // Nossa tarefa é EXTRAIR campos de uma instrução clara, não raciocinar.
-        // Desligar o "pensamento" derruba a latência de áudio longo de ~13s para
-        // ~3s (medido) sem perda de qualidade na extração.
-        thinkingConfig: { thinkingBudget: 0 },
-        abortSignal: AbortSignal.timeout(TEMPO_LIMITE_MS),
-      },
-    });
-    const texto = resp.text ?? "";
-    let bruto: unknown;
-    try {
-      bruto = JSON.parse(texto);
-    } catch {
-      console.error("[ia] resposta não-JSON:", texto.slice(0, 500));
-      return { ok: false, erro: "A IA não devolveu JSON válido." };
-    }
-    const v = validarRespostaIa(bruto);
-    if (!v.ok) {
-      console.error(
-        "[ia] JSON fora do schema:",
-        v.erro,
-        "| bruto:",
-        JSON.stringify(bruto).slice(0, 500),
-      );
-      return { ok: false, erro: v.erro };
-    }
-    const meta = resp.usageMetadata;
-    return {
-      ok: true,
-      dados: v.dados,
-      uso: {
-        tokensEntrada: meta?.promptTokenCount ?? 0,
-        tokensSaida: meta?.candidatesTokenCount ?? 0,
-      },
-    };
+  const res = await fetch(`${BASE}/audio/transcriptions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${chave()}` },
+    body: form,
+    signal: AbortSignal.timeout(TEMPO_STT_MS),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`Whisper ${res.status}: ${t.slice(0, 200)}`);
   }
+  const j = (await res.json()) as { text?: string };
+  return (j.text ?? "").trim();
+}
 
-  // Tenta 1 vez; se falhar, repete 1 vez (CLAUDE.md §6).
+/** Transcreve com 1 tentativa extra em caso de exceção (rede/timeout). */
+async function transcreverComRetry(
+  audioBase64: string,
+  mimeType: string,
+): Promise<string> {
   try {
-    const r = await umaTentativa();
+    return await transcrever(audioBase64, mimeType);
+  } catch {
+    return await transcrever(audioBase64, mimeType);
+  }
+}
+
+/** Interpreta um texto → JSON do esquema via LLM com Structured Outputs. */
+async function interpretarTextoLLM(
+  texto: string,
+  prompt: string,
+): Promise<ResultadoIa> {
+  const res = await fetch(`${BASE}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${chave()}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: MODELO_LLM,
+      temperature: 0,
+      // Extração objetiva: pouco "raciocínio" basta e mantém a latência baixa.
+      reasoning_effort: "low",
+      response_format: { type: "json_schema", json_schema: JSON_SCHEMA },
+      messages: [
+        { role: "system", content: prompt },
+        { role: "user", content: `Frase do usuário:\n${texto}` },
+      ],
+    }),
+    signal: AbortSignal.timeout(TEMPO_LLM_MS),
+  });
+
+  const j = (await res.json()) as {
+    error?: { message?: string };
+    choices?: { message?: { content?: string } }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+  };
+  if (!res.ok) {
+    return { ok: false, erro: j?.error?.message ?? "Falha ao chamar a IA." };
+  }
+  const conteudo = j.choices?.[0]?.message?.content ?? "";
+  let bruto: unknown;
+  try {
+    bruto = JSON.parse(conteudo);
+  } catch {
+    console.error("[ia] resposta não-JSON:", conteudo.slice(0, 500));
+    return { ok: false, erro: "A IA não devolveu JSON válido." };
+  }
+  const v = validarRespostaIa(bruto);
+  if (!v.ok) {
+    console.error(
+      "[ia] JSON fora do schema:",
+      v.erro,
+      "| bruto:",
+      JSON.stringify(bruto).slice(0, 500),
+    );
+    return { ok: false, erro: v.erro };
+  }
+  // A transcrição fiel é o texto de entrada (Whisper ou digitado).
+  v.dados.transcricao = texto;
+  return {
+    ok: true,
+    dados: v.dados,
+    uso: {
+      tokensEntrada: j.usage?.prompt_tokens ?? 0,
+      tokensSaida: j.usage?.completion_tokens ?? 0,
+    },
+  };
+}
+
+/** Repete SÓ a interpretação (nunca re-transcreve) uma vez (CLAUDE.md §6). */
+async function interpretarComRetry(
+  texto: string,
+  prompt: string,
+): Promise<ResultadoIa> {
+  try {
+    const r = await interpretarTextoLLM(texto, prompt);
     if (r.ok) return r;
-    return await umaTentativa();
+    return await interpretarTextoLLM(texto, prompt);
   } catch (e) {
     try {
-      return await umaTentativa();
+      return await interpretarTextoLLM(texto, prompt);
     } catch (e2) {
-      console.error("[ia] exceção ao chamar o Gemini:", e2 ?? e);
-      return {
-        ok: false,
-        erro: e instanceof Error ? e.message : "Falha ao chamar a IA.",
-      };
+      console.error("[ia] exceção ao interpretar:", e2 ?? e);
+      return { ok: false, erro: "Falha ao chamar a IA." };
     }
   }
 }
 
-/** Interpreta um áudio (base64) + prompt de contexto. */
-export function interpretarAudio(params: {
+/** Interpreta um áudio (base64) + prompt de contexto: Whisper → LLM. */
+export async function interpretarAudio(params: {
   audioBase64: string;
   mimeType: string;
   prompt: string;
 }): Promise<ResultadoIa> {
-  return gerar([
-    { text: params.prompt },
-    { inlineData: { mimeType: params.mimeType, data: params.audioBase64 } },
-  ]);
+  let texto: string;
+  try {
+    texto = await transcreverComRetry(params.audioBase64, params.mimeType);
+  } catch (e) {
+    console.error("[ia] transcrição falhou:", e);
+    return { ok: false, erro: "Não consegui ouvir o áudio. Tente de novo." };
+  }
+  if (texto.replace(/[^\p{L}\p{N}]/gu, "").length < 2) {
+    return { ok: false, erro: "Não ouvi nada. Fale de novo." };
+  }
+  return interpretarComRetry(texto, params.prompt);
 }
 
-/** Interpreta um texto digitado + prompt de contexto. */
+/** Interpreta um texto digitado + prompt de contexto (pula a transcrição). */
 export function interpretarTexto(params: {
   texto: string;
   prompt: string;
 }): Promise<ResultadoIa> {
-  return gerar([
-    { text: params.prompt },
-    { text: `\n\nFrase do usuário:\n${params.texto}` },
-  ]);
+  return interpretarComRetry(params.texto, params.prompt);
 }

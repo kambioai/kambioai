@@ -28,7 +28,7 @@ Regra que atravessa tudo: **a IA só interpreta a fala; quem calcula dinheiro, v
 | Gráficos | **Recharts** | |
 | Forms/validação | **React Hook Form + Zod** | Zod também valida a resposta da IA |
 | Banco + Auth + Storage | **Supabase** (Postgres) | Login e-mail/senha; migrações SQL versionadas (Supabase CLI) |
-| IA de voz | **Gemini 3.1 Flash-Lite** (SDK `@google/genai`) | Áudio → JSON em esquema fixo |
+| IA de voz | **Groq** — Whisper-large-v3 (fala→texto) + `openai/gpt-oss-120b` (texto→JSON) | API HTTP OpenAI-compatível |
 | Cobrança | **Stripe Billing** | Assinaturas, funcionário adicional, portal do cliente |
 | E-mails | **Resend** + **React Email** | |
 | Push | **web-push** (VAPID) | Alertas, lembretes, resumo do dia |
@@ -39,7 +39,7 @@ Regra que atravessa tudo: **a IA só interpreta a fala; quem calcula dinheiro, v
 NEXT_PUBLIC_SUPABASE_URL
 NEXT_PUBLIC_SUPABASE_ANON_KEY
 SUPABASE_SERVICE_ROLE_KEY        # só server
-GEMINI_API_KEY                   # só server
+GROQ_API_KEY                     # só server (IA de voz: Whisper + gpt-oss)
 STRIPE_SECRET_KEY                # só server
 STRIPE_WEBHOOK_SECRET            # só server
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
@@ -48,7 +48,7 @@ VAPID_PUBLIC_KEY
 VAPID_PRIVATE_KEY                # só server
 ```
 
-Nunca exponha chave de serviço, Gemini, Stripe ou Resend no bundle do navegador. Nunca coloque e-mail, nome ou dados do usuário em requisição a serviço externo sem necessidade.
+Nunca exponha chave de serviço, Groq, Stripe ou Resend no bundle do navegador. Nunca coloque e-mail, nome ou dados do usuário em requisição a serviço externo sem necessidade.
 
 ---
 
@@ -62,7 +62,7 @@ Nunca exponha chave de serviço, Gemini, Stripe ou Resend no bundle do navegador
        │ ações sensíveis (voz, Stripe, e-mail) → Route Handlers
        ▼
 ┌─────────────────────┐      ┌──────────┐
-│  Next.js na Vercel  │────▶ │  Gemini  │  interpreta áudio → JSON
+│  Next.js na Vercel  │────▶ │   Groq   │  Whisper (fala→texto) + LLM (→JSON)
 │  Route Handlers     │────▶ │  Stripe  │  cobrança + webhooks
 │  Server Actions     │────▶ │  Resend  │  e-mails
 │  Vercel Cron        │────▶ │ web-push │  notificações
@@ -183,13 +183,13 @@ Pontos de implementação:
 Fluxo completo (detalhe no PRD §"Pipeline de voz"):
 
 1. **Gravar** no navegador (MediaRecorder), limite **60 s**.
-2. **Enviar** áudio para Route Handler, com token de login. Converter formato se o Gemini não aceitar.
-3. **Montar contexto** para o Gemini: instruções fixas + catálogo da empresa (id, nome, sinônimos) + placas/clientes recentes + data/hora + papel de quem fala.
-4. **Interpretar**: Gemini devolve **JSON em esquema fixo** (nunca texto livre).
+2. **Enviar** áudio para Route Handler, com token de login. Converter para WAV mono 16 kHz.
+3. **Montar contexto** para o LLM: instruções fixas + catálogo da empresa (id, nome, sinônimos) + placas/clientes recentes + data/hora + papel de quem fala.
+4. **Transcrever + interpretar**: o Groq transcreve o áudio (`whisper-large-v3-turbo`, **1 vez só**) e o LLM (`gpt-oss-120b` com **Structured Outputs/`json_schema`**) devolve **JSON garantidamente no esquema** (não existe "voltou null/fora do formato"). Só a interpretação repete em caso de falha — nunca re-transcreve. Quando é texto digitado, pula a transcrição. O prompt casa itens por **significado** (não nome exato) e **sempre** extrai a placa falada.
 5. **Validar no servidor:**
    - confere JSON contra o **esquema Zod**;
    - confere se cada item existe no catálogo daquela empresa;
-   - valida formato de **placa** (Mercosul `ABC1D23` ou antigo `ABC1234`);
+   - **placa**: NÃO valida formato (PLAN-2 Fase 8) — sobe em MAIÚSCULAS como foi dita, mesmo fora do padrão; o usuário corrige no cartão;
    - **calcula total, custo, taxa e lucro a partir do catálogo e das taxas** — nunca dos números que a IA devolveu;
    - se quem fala é funcionário, **ignora valor falado** e usa preço do catálogo;
    - marca campos faltantes ou de baixa confiança.
@@ -359,7 +359,7 @@ d:\KAMBIOAI\
 │  │  ├─ (funcionario)/          # Pátio, Estoque, Conta
 │  │  ├─ (admin)/                # Visão geral, Empresas, Planos, Uso da IA, Suporte, Comunicados
 │  │  ├─ api/
-│  │  │  ├─ voz/route.ts         # pipeline de voz (Gemini)
+│  │  │  ├─ voz/route.ts         # pipeline de voz (Groq: Whisper + LLM)
 │  │  │  ├─ stripe/webhook/route.ts
 │  │  │  ├─ cron/                # lembretes, resumo-dia, retornos, cobranca
 │  │  │  └─ push/
@@ -375,7 +375,7 @@ d:\KAMBIOAI\
 │  │  └─ aviso-desfazer/
 │  ├─ lib/
 │  │  ├─ supabase/               # client (browser) e server
-│  │  ├─ ia/                     # prompt, schema Zod da resposta, cliente Gemini
+│  │  ├─ ia/                     # prompt, schema Zod da resposta, cliente Groq
 │  │  ├─ dinheiro/               # centavos ↔ reais, cálculo de lucro/taxa (SERVIDOR)
 │  │  ├─ placa/                  # validação Mercosul/antigo
 │  │  ├─ stripe/
@@ -441,7 +441,7 @@ d:\KAMBIOAI\
 ## 15. Decisões tomadas e Fora do MVP
 
 **Decisões já batidas (não reabrir sem pedir):**
-- **IA de voz**: fica o **Gemini 3.1 Flash-Lite** fazendo transcrição + interpretação (plano A). O plano B (Whisper/Groq) **não entra agora**; o dono testa o produto pronto e troca só se a placa errar muito. Não há fase de "50 áudios antes de programar".
+- **IA de voz**: **Groq** (PLAN-2 Fase 8) — **Whisper-large-v3** transcreve (fala→texto) e **`openai/gpt-oss-120b`** interpreta (texto→JSON, modo JSON). *Trocamos o Gemini porque, para contas novas, ele ficava sobrecarregado e **pendurava a conexão** → "não entendi". O Groq respondeu rápido nos testes, Whisper é ótimo em pt-BR/placa, e é barato (free tier generoso).* API HTTP OpenAI-compatível (`api.groq.com/openai/v1`), via `fetch`, sem SDK. Modelos por env (`GROQ_MODELO`, `GROQ_MODELO_STT`). O `@google/genai` ficou sem uso (pode remover depois). Para digitação, pula a transcrição e vai direto no LLM. *(Nota: OpenAI gpt-4o-transcribe/gpt-4o-mini chegou a ser testado, mas o dono preferiu o Groq.)*
 - **Despesas**: a feature de despesas foi **removida** (PLAN-2 Fase 6, M2.3). "Contas do mês" (`custos_fixos`) é o único lugar de custos; não há lançamento de despesa por voz nem por tela.
 
 **Fora do MVP (não construir agora):** comissão por funcionário · app nas lojas · consulta de modelo pela placa · nota fiscal · leitura de extrato bancário/maquininha · multi-unidade por empresa · link de avaliação no Google · uso offline.

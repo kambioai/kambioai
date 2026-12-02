@@ -8,6 +8,7 @@ import {
   Mic,
   Square,
   TriangleAlert,
+  X,
 } from "lucide-react";
 
 import {
@@ -15,9 +16,15 @@ import {
   type DadosConfirmacao,
 } from "@/components/cartao-confirmacao/cartao-confirmacao";
 import { CartaoLembrete } from "@/components/cartao-confirmacao/cartao-lembrete";
+import { ModalCorrigir } from "@/components/cartao-confirmacao/modal-corrigir";
+import {
+  ModalCorrigirLembrete,
+  type LembreteEdit,
+} from "@/components/cartao-confirmacao/modal-corrigir-lembrete";
 import { Button } from "@/components/ui/button";
 import { Esqueleto } from "@/components/ui/esqueleto";
 import { blobParaWav } from "@/lib/audio/wav";
+import type { IntentOS } from "@/server/voz-core";
 
 interface CartaoVoz {
   placa: string | null;
@@ -32,7 +39,7 @@ interface CartaoVoz {
   mostrarDinheiro: boolean;
   transcricao: string;
   avisos: string[];
-  intent: unknown;
+  intent: IntentOS;
 }
 
 interface CartaoLembreteDados {
@@ -43,20 +50,35 @@ interface CartaoLembreteDados {
   avisos: string[];
 }
 
+/** Um exemplo mostrado na tela inicial (M4.2): tipo + frase. */
+export interface ExemploFala {
+  tipo: string;
+  frase: string;
+}
+
 type Modo =
   | "inicio"
+  | "preparando"
   | "gravando"
   | "processando"
   | "cartao"
   | "lembrete"
   | "salvo";
 
+const LIMITE_SEGUNDOS = 60;
+
+function mmss(seg: number): string {
+  const m = Math.floor(seg / 60);
+  const s = seg % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
 /**
  * Registro por voz (CLAUDE.md §6). Grava no navegador (até 60 s) ou digita →
  * servidor interpreta (Gemini) e calcula → cartão de confirmação → grava a OS.
  * Tudo que funciona por voz também funciona digitando.
  */
-export function TelaFalar({ dica }: { dica: string }) {
+export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
   const router = useRouter();
   const [modo, setModo] = useState<Modo>("inicio");
   const [erro, setErro] = useState<string | null>(null);
@@ -65,15 +87,43 @@ export function TelaFalar({ dica }: { dica: string }) {
   const [digitando, setDigitando] = useState(false);
   const [texto, setTexto] = useState("");
   const [salvando, setSalvando] = useState(false);
-  const [msgSalvo, setMsgSalvo] = useState("A OS foi salva e o estoque foi atualizado.");
+  const [editando, setEditando] = useState(false);
+  const [editandoLembrete, setEditandoLembrete] = useState(false);
+  const [segundos, setSegundos] = useState(0);
+  const [msgSalvo, setMsgSalvo] = useState(
+    "A OS foi salva e o estoque foi atualizado.",
+  );
 
   const gravadorRef = useRef<MediaRecorder | null>(null);
   const pedacosRef = useRef<Blob[]>([]);
+  const canceladoRef = useRef(false);
+  const intervaloRef = useRef<number | null>(null);
+  const timeoutRef = useRef<number | null>(null);
+  const prepRef = useRef<number | null>(null);
+
+  function limparTimers() {
+    if (intervaloRef.current !== null) window.clearInterval(intervaloRef.current);
+    if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
+    if (prepRef.current !== null) window.clearTimeout(prepRef.current);
+    intervaloRef.current = null;
+    timeoutRef.current = null;
+    prepRef.current = null;
+  }
 
   async function iniciarGravacao() {
     setErro(null);
+    canceladoRef.current = false;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Desliga noise suppression e auto-gain: eles "rampeiam" no início e
+      // engolem a primeira palavra (a placa). Mono pra transcrição.
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: 1,
+        },
+      });
       const mr = new MediaRecorder(stream);
       pedacosRef.current = [];
       mr.ondataavailable = (e) => {
@@ -81,6 +131,12 @@ export function TelaFalar({ dica }: { dica: string }) {
       };
       mr.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
+        limparTimers();
+        // Cancelado pelo usuário: descarta sem chamar a IA (M4.1).
+        if (canceladoRef.current) {
+          canceladoRef.current = false;
+          return;
+        }
         setModo("processando");
         const bruto = new Blob(pedacosRef.current, {
           type: mr.mimeType || "audio/webm",
@@ -97,12 +153,26 @@ export function TelaFalar({ dica }: { dica: string }) {
         await enviar({ audio });
       };
       gravadorRef.current = mr;
-      mr.start();
-      setModo("gravando");
-      window.setTimeout(() => {
-        if (gravadorRef.current?.state === "recording")
-          gravadorRef.current.stop();
-      }, 60_000);
+      // timeslice curto: o Chrome passa a emitir dados desde o 1º instante.
+      mr.start(100);
+      setSegundos(0);
+      // Warm-up: o microfone leva um instante pra captar de verdade. Só
+      // liberamos a fala ("Pode falar") depois disso, pra não perder a placa.
+      setModo("preparando");
+      prepRef.current = window.setTimeout(() => {
+        if (gravadorRef.current?.state !== "recording" || canceladoRef.current)
+          return;
+        setModo("gravando");
+        // Timer visível (M4.4): conta os segundos até o limite.
+        intervaloRef.current = window.setInterval(() => {
+          setSegundos((s) => s + 1);
+        }, 1000);
+        // Limite de 60 s — só o teto; o áudio só vai quando o usuário manda parar.
+        timeoutRef.current = window.setTimeout(() => {
+          if (gravadorRef.current?.state === "recording")
+            gravadorRef.current.stop();
+        }, LIMITE_SEGUNDOS * 1000);
+      }, 600);
     } catch {
       setErro("Não consegui acessar o microfone. Você pode digitar abaixo.");
       setDigitando(true);
@@ -110,8 +180,17 @@ export function TelaFalar({ dica }: { dica: string }) {
   }
 
   function pararGravacao() {
+    limparTimers();
     if (gravadorRef.current?.state === "recording") gravadorRef.current.stop();
     setModo("processando");
+  }
+
+  function cancelarGravacao() {
+    canceladoRef.current = true;
+    limparTimers();
+    if (gravadorRef.current?.state === "recording") gravadorRef.current.stop();
+    setSegundos(0);
+    setModo("inicio");
   }
 
   async function enviar(entrada: { audio?: Blob; texto?: string }) {
@@ -141,6 +220,31 @@ export function TelaFalar({ dica }: { dica: string }) {
     } catch {
       setErro("Falha de conexão. Tente de novo.");
       setModo("inicio");
+    }
+  }
+
+  /** Aplica a correção do modal: o servidor recalcula o dinheiro (M4). */
+  async function aplicarCorrecao(novo: IntentOS) {
+    setSalvando(true);
+    setErro(null);
+    try {
+      const res = await fetch("/api/voz/recalcular", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ intent: novo }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setErro(json.erro ?? "Não consegui recalcular. Tente de novo.");
+        setSalvando(false);
+        return;
+      }
+      setCartao(json.cartao as CartaoVoz);
+      setEditando(false);
+      setSalvando(false);
+    } catch {
+      setErro("Falha de conexão ao recalcular.");
+      setSalvando(false);
     }
   }
 
@@ -203,12 +307,31 @@ export function TelaFalar({ dica }: { dica: string }) {
     }
   }
 
+  /** Aplica a correção do modal de lembrete (texto/data/placa) — sem servidor. */
+  function aplicarCorrecaoLembrete(novo: LembreteEdit) {
+    setLembrete((atual) =>
+      atual
+        ? {
+            ...atual,
+            texto: novo.texto,
+            quandoISO: novo.quandoISO,
+            quandoRotulo: novo.quandoRotulo,
+            placa: novo.placa,
+            avisos: [], // o usuário corrigiu: zera os avisos da IA
+          }
+        : atual,
+    );
+    setEditandoLembrete(false);
+  }
+
   function recomecar() {
     setCartao(null);
     setLembrete(null);
     setTexto("");
     setErro(null);
     setDigitando(false);
+    setEditando(false);
+    setEditandoLembrete(false);
     setModo("inicio");
   }
 
@@ -251,9 +374,27 @@ export function TelaFalar({ dica }: { dica: string }) {
           dados={dados}
           mostrarDinheiro={cartao.mostrarDinheiro}
           onConfirmar={confirmar}
-          onCorrigir={recomecar}
+          onCorrigir={() => setEditando(true)}
           salvando={salvando}
         />
+        <button
+          type="button"
+          onClick={recomecar}
+          className="mx-auto block text-legenda text-texto-secundario underline-offset-2 hover:underline"
+        >
+          Começar de novo
+        </button>
+
+        {editando ? (
+          <ModalCorrigir
+            intent={cartao.intent}
+            rotulos={cartao.itens.map((i) => i.descricao)}
+            mostrarDinheiro={cartao.mostrarDinheiro}
+            ocupado={salvando}
+            onAplicar={aplicarCorrecao}
+            onFechar={() => setEditando(false)}
+          />
+        ) : null}
       </section>
     );
   }
@@ -290,9 +431,30 @@ export function TelaFalar({ dica }: { dica: string }) {
             placa: lembrete.placa,
           }}
           onConfirmar={confirmarLembrete}
-          onCorrigir={recomecar}
+          onCorrigir={() => setEditandoLembrete(true)}
           salvando={salvando}
         />
+        <button
+          type="button"
+          onClick={recomecar}
+          className="mx-auto block text-legenda text-texto-secundario underline-offset-2 hover:underline"
+        >
+          Começar de novo
+        </button>
+
+        {editandoLembrete ? (
+          <ModalCorrigirLembrete
+            lembrete={{
+              texto: lembrete.texto,
+              quandoISO: lembrete.quandoISO,
+              quandoRotulo: lembrete.quandoRotulo,
+              placa: lembrete.placa,
+            }}
+            ocupado={salvando}
+            onAplicar={aplicarCorrecaoLembrete}
+            onFechar={() => setEditandoLembrete(false)}
+          />
+        ) : null}
       </section>
     );
   }
@@ -326,13 +488,39 @@ export function TelaFalar({ dica }: { dica: string }) {
     );
   }
 
-  // ----- Início / gravando -----
+  // ----- Início / preparando / gravando -----
+  const gravando = modo === "gravando";
+  const preparando = modo === "preparando";
+  const ativo = gravando || preparando;
   return (
     <section className="flex min-h-[60dvh] flex-col items-center justify-center gap-6 text-center">
       <h1 className="font-grotesk text-titulo font-bold text-principal">
         Falar
       </h1>
-      <p className="max-w-sm text-corpo text-texto-secundario">{dica}</p>
+
+      {/* Timer visível durante a gravação (M4.4) */}
+      {gravando ? (
+        <div
+          className="flex items-center gap-2 rounded-full bg-fundo px-4 py-1.5"
+          role="timer"
+          aria-live="polite"
+        >
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destaque" />
+          <span className="font-grotesk text-titulo font-bold tabular-nums text-principal">
+            {mmss(segundos)}
+          </span>
+          <span className="text-legenda text-texto-secundario">
+            / {mmss(LIMITE_SEGUNDOS)}
+          </span>
+        </div>
+      ) : preparando ? (
+        <div className="flex items-center gap-2 rounded-full bg-fundo px-4 py-1.5">
+          <span className="h-2.5 w-2.5 animate-ping rounded-full bg-destaque" />
+          <span className="text-legenda font-medium text-texto-secundario">
+            Preparando o microfone…
+          </span>
+        </div>
+      ) : null}
 
       {erro ? (
         <p className="max-w-sm rounded-xl bg-erro-fundo px-3 py-2 text-legenda text-erro">
@@ -340,12 +528,13 @@ export function TelaFalar({ dica }: { dica: string }) {
         </p>
       ) : null}
 
-      {modo === "gravando" ? (
+      {ativo ? (
         <button
           type="button"
           onClick={pararGravacao}
-          aria-label="Parar gravação"
-          className="grid h-24 w-24 animate-pulse place-items-center rounded-full bg-destaque text-white shadow-lg shadow-destaque/30"
+          disabled={preparando}
+          aria-label="Parar e enviar"
+          className="grid h-24 w-24 animate-pulse place-items-center rounded-full bg-destaque text-white shadow-lg shadow-destaque/30 disabled:opacity-70"
         >
           <Square className="h-9 w-9" fill="currentColor" aria-hidden="true" />
         </button>
@@ -359,9 +548,50 @@ export function TelaFalar({ dica }: { dica: string }) {
           <Mic className="h-10 w-10" strokeWidth={2} aria-hidden="true" />
         </button>
       )}
-      <p className="text-legenda text-texto-secundario">
-        {modo === "gravando" ? "Toque para parar" : "Toque e fale"}
-      </p>
+
+      {gravando ? (
+        <div className="flex flex-col items-center gap-3">
+          <p className="text-corpo font-medium text-principal">
+            Pode falar!{" "}
+            <span className="font-normal text-texto-secundario">
+              Toque no quadrado pra enviar
+            </span>
+          </p>
+          <Button
+            variant="secundario"
+            onClick={cancelarGravacao}
+            className="gap-2"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+            Cancelar
+          </Button>
+        </div>
+      ) : preparando ? (
+        <p className="text-legenda text-texto-secundario">
+          Espere o “Pode falar” pra não perder a placa…
+        </p>
+      ) : (
+        <p className="text-legenda text-texto-secundario">Toque e fale</p>
+      )}
+
+      {/* Exemplos (M4.2): alinhados à esquerda, um embaixo do outro */}
+      {!ativo && exemplos.length > 0 ? (
+        <ul className="w-full max-w-sm space-y-2 text-left">
+          {exemplos.map((ex) => (
+            <li
+              key={ex.tipo}
+              className="rounded-xl border border-linha bg-superficie px-3 py-2"
+            >
+              <span className="block text-legenda font-medium text-principal">
+                {ex.tipo}
+              </span>
+              <span className="block text-legenda text-texto-secundario">
+                “{ex.frase}”
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       {/* Digitar */}
       {digitando ? (
@@ -381,7 +611,7 @@ export function TelaFalar({ dica }: { dica: string }) {
             Interpretar
           </Button>
         </div>
-      ) : (
+      ) : !ativo ? (
         <button
           type="button"
           onClick={() => setDigitando(true)}
@@ -390,7 +620,7 @@ export function TelaFalar({ dica }: { dica: string }) {
           <Keyboard className="h-5 w-5" aria-hidden="true" />
           Prefiro digitar
         </button>
-      )}
+      ) : null}
     </section>
   );
 }

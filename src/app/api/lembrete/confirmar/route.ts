@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { garantirEscrita } from "@/lib/permissoes";
-import { normalizarPlaca, placaValida } from "@/lib/placa";
+import { placaMaiuscula } from "@/lib/placa";
 import { criarClienteServidor } from "@/lib/supabase/server";
 
 // POST /api/lembrete/confirmar — grava um lembrete (voz ou digitado), depois do
@@ -47,11 +47,11 @@ export async function POST(req: Request) {
 
   // Liga ao veículo se a placa veio e existe (não cria veículo só por lembrete).
   let veiculoId: string | null = null;
-  if (parsed.data.placa && placaValida(parsed.data.placa)) {
+  if (parsed.data.placa && parsed.data.placa.trim()) {
     const { data: v } = await sb
       .from("veiculos")
       .select("id")
-      .ilike("placa", normalizarPlaca(parsed.data.placa))
+      .ilike("placa", placaMaiuscula(parsed.data.placa))
       .limit(1)
       .maybeSingle();
     veiculoId = v?.id ?? null;
