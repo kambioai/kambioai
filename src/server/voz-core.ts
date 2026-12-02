@@ -91,9 +91,13 @@ export async function carregarContexto(): Promise<Contexto | null> {
   } = await sbUser.auth.getUser();
   if (!user) return null;
 
+  // SEMPRE filtrar pelo usuário logado: sem isso, se a RLS deixar ver outros
+  // membros da empresa, o .limit(1) pegava um qualquer (ex.: o patrão) e o
+  // funcionário herdava o papel errado (via dinheiro). — PLAN-2 Fase 10.
   const { data: membro } = await sbUser
     .from("membros")
     .select("papel, empresa_id")
+    .eq("usuario_id", user.id)
     .eq("ativo", true)
     .limit(1)
     .maybeSingle();

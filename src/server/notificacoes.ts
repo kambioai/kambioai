@@ -9,7 +9,9 @@ import {
   type PushPayload,
 } from "@/lib/push/servidor";
 import { avisoCobranca } from "@/lib/stripe/acesso";
+import { rotuloStatus } from "@/lib/rotulos";
 import { criarClienteServico } from "@/lib/supabase/service";
+import type { StatusOS } from "@/types";
 
 // Lógica das tarefas agendadas (CLAUDE.md §8). Tudo roda com a SERVICE ROLE —
 // são tarefas de servidor que varrem todas as empresas, nunca telas de usuário.
@@ -36,6 +38,44 @@ const TITULO_LEMBRETE: Record<string, string> = {
   retorno: "Retorno de cliente",
   falta: "Falta no estoque",
 };
+
+// ===== Avisos de operação para o PATRÃO (PLAN-2 Fase 10, M7.2) =====
+// Disparados quando o FUNCIONÁRIO registra/muda uma OS — o dono fica sabendo
+// na hora, no celular. Best-effort: nunca derrubam a ação que os originou.
+
+/** "Entrou dinheiro": uma OS foi paga (voz ou entrega no pátio). */
+export async function notificarOsPaga(
+  empresaId: string,
+  placa: string | null,
+  totalCentavos: number,
+): Promise<void> {
+  try {
+    await enviarPushPatrao(criarClienteServico(), empresaId, {
+      titulo: "Entrou dinheiro",
+      corpo: `OS paga${placa ? ` — ${placa}` : ""}: ${formatarReais(totalCentavos)}.`,
+      url: "/patrao/painel",
+    });
+  } catch {
+    // push é best-effort
+  }
+}
+
+/** Mudança de status de uma OS (ex.: ficou pronta). */
+export async function notificarStatus(
+  empresaId: string,
+  placa: string | null,
+  status: StatusOS,
+): Promise<void> {
+  try {
+    await enviarPushPatrao(criarClienteServico(), empresaId, {
+      titulo: "OS atualizada",
+      corpo: `${placa ?? "Uma OS"} agora está "${rotuloStatus[status]}".`,
+      url: "/patrao/patio",
+    });
+  } catch {
+    // push é best-effort
+  }
+}
 
 /**
  * Dispara os lembretes vencidos (data_hora <= agora, ainda não enviados) e os
