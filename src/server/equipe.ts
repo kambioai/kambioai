@@ -7,7 +7,9 @@ import { z } from "zod";
 import { sincronizarAssinaturaFuncionarios } from "@/server/assinatura";
 import { enviarEmail, urlApp } from "@/lib/email/cliente";
 import { EmailConvite } from "@/lib/email/templates/convite";
+import { membroAtual } from "@/lib/permissoes";
 import { criarClienteServidor } from "@/lib/supabase/server";
+import { criarClienteServico } from "@/lib/supabase/service";
 
 // Escrita da equipe (CLAUDE.md §3, §11): tudo no SERVIDOR, sob RLS. As policies
 // de `convites` e `membros` só liberam o PATRÃO da empresa — a tela é a segunda
@@ -60,6 +62,31 @@ export async function criarConvite(
       ok: false,
       erro: "Funcionários são do plano PRO. Faça o upgrade para convidar.",
     };
+  }
+
+  // M6.2 — se o e-mail já tem conta no Kambio, avisa em vez de criar um convite
+  // que não pode ser aceito (o cadastro recusa e-mail repetido). Todo membro
+  // (patrão ou funcionário) tem linha em `membros` com e-mail; checa com a
+  // service role (precisa olhar fora da própria empresa). ilike = sem diferença
+  // de maiúsculas; escapa os coringas `%`/`_` para casar o e-mail ao pé da letra.
+  if (parsed.data.email) {
+    const padrao = parsed.data.email
+      .trim()
+      .toLowerCase()
+      .replace(/([%_\\])/g, "\\$1");
+    const { data: jaTemConta } = await criarClienteServico()
+      .from("membros")
+      .select("id")
+      .ilike("email", padrao)
+      .limit(1)
+      .maybeSingle();
+    if (jaTemConta) {
+      return {
+        ok: false,
+        erro:
+          "Já existe uma conta no Kambio com esse e-mail. Peça para a pessoa entrar com ela, ou use outro e-mail.",
+      };
+    }
   }
 
   const {
@@ -147,5 +174,50 @@ export async function definirAtivoFuncionario(
   if (atualizado?.empresa_id) {
     await sincronizarAssinaturaFuncionarios(atualizado.empresa_id);
   }
+  return { ok: true };
+}
+
+/**
+ * Exclui um funcionário de vez (M6.3). Apaga a conta de login: a FK
+ * `membros.usuario_id → auth.users ON DELETE CASCADE` remove o vínculo e as
+ * inscrições de push junto; as OS que ele registrou ficam no histórico com
+ * `autor_id` nulo (FK `ON DELETE SET NULL`). Libera o e-mail para um novo
+ * convite. Service role + checagem manual de tenant (o patrão da própria
+ * empresa, alvo = funcionário dessa empresa) — a service role fura a RLS.
+ */
+export async function excluirFuncionario(membroId: string): Promise<Resultado> {
+  if (!z.string().uuid().safeParse(membroId).success)
+    return { ok: false, erro: "Funcionário inválido." };
+
+  const membro = await membroAtual();
+  if (!membro || membro.papel !== "patrao") {
+    return { ok: false, erro: "Só o dono pode excluir funcionário." };
+  }
+
+  const svc = criarClienteServico();
+  const { data: alvo } = await svc
+    .from("membros")
+    .select("usuario_id, empresa_id, papel")
+    .eq("id", membroId)
+    .maybeSingle();
+  if (
+    !alvo ||
+    alvo.papel !== "funcionario" ||
+    alvo.empresa_id !== membro.empresaId
+  ) {
+    return { ok: false, erro: "Funcionário não encontrado." };
+  }
+
+  if (alvo.usuario_id) {
+    const { error } = await svc.auth.admin.deleteUser(alvo.usuario_id);
+    if (error) return { ok: false, erro: "Não consegui excluir o funcionário." };
+  } else {
+    // Convite aceito sempre cria usuário; mas, por segurança, cobre o caso sem
+    // login apagando a própria linha de vínculo.
+    const { error } = await svc.from("membros").delete().eq("id", membroId);
+    if (error) return { ok: false, erro: "Não consegui excluir o funcionário." };
+  }
+
+  await sincronizarAssinaturaFuncionarios(membro.empresaId);
   return { ok: true };
 }

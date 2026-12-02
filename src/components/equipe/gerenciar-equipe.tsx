@@ -2,19 +2,26 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Link2, Lock, UserPlus, X } from "lucide-react";
+import { Check, Copy, Link2, Lock, Trash2, UserPlus, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Cartao } from "@/components/ui/cartao";
+import { ModalConfirmacao } from "@/components/ui/modal-confirmacao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import {
   cancelarConvite,
   criarConvite,
   definirAtivoFuncionario,
+  excluirFuncionario,
 } from "@/server/equipe";
 import { atualizarParaPro } from "@/server/assinatura";
 import type { ConvitePendente, FuncionarioResumo } from "@/lib/dados";
 import type { Plano } from "@/lib/stripe/planos";
+
+/** Ação de funcionário aguardando confirmação no modal do app (M6.3). */
+type Confirmacao =
+  | { tipo: "alternar"; id: string; nome: string; ativo: boolean }
+  | { tipo: "excluir"; id: string; nome: string };
 
 /** Gestão da equipe: convidar por link, cancelar convite, ativar/desativar. */
 export function GerenciarEquipe({
@@ -32,6 +39,7 @@ export function GerenciarEquipe({
   const [email, setEmail] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [confirmacao, setConfirmacao] = useState<Confirmacao | null>(null);
 
   async function upgradePro() {
     setErro(null);
@@ -64,14 +72,49 @@ export function GerenciarEquipe({
     router.refresh();
   }
 
-  async function alternarAtivo(id: string, ativo: boolean) {
+  // Desativar/reativar e excluir passam pelo modal de confirmação do app (M6.3).
+  async function confirmar() {
+    if (!confirmacao) return;
+    setErro(null);
     setOcupado(true);
-    await definirAtivoFuncionario(id, ativo);
+    const r =
+      confirmacao.tipo === "excluir"
+        ? await excluirFuncionario(confirmacao.id)
+        : await definirAtivoFuncionario(confirmacao.id, !confirmacao.ativo);
     setOcupado(false);
+    setConfirmacao(null);
+    if (!r.ok) return setErro(r.erro);
     router.refresh();
   }
 
   const temConteudo = funcionarios.length > 0 || convites.length > 0;
+
+  // Texto do modal conforme a ação pendente (desativar / reativar / excluir).
+  const txtConf =
+    confirmacao === null
+      ? null
+      : confirmacao.tipo === "excluir"
+        ? {
+            titulo: `Excluir ${confirmacao.nome}?`,
+            mensagem:
+              "A conta dele é apagada e o acesso some na hora. As OS que ele registrou continuam no histórico. Isso não dá pra desfazer.",
+            confirmar: "Excluir",
+            perigo: true,
+          }
+        : confirmacao.ativo
+          ? {
+              titulo: `Desativar ${confirmacao.nome}?`,
+              mensagem:
+                "O acesso dele é cortado na hora. Você pode reativar quando quiser.",
+              confirmar: "Desativar",
+              perigo: true,
+            }
+          : {
+              titulo: `Reativar ${confirmacao.nome}?`,
+              mensagem: "Ele volta a registrar OS pela conta dele.",
+              confirmar: "Reativar",
+              perigo: false,
+            };
 
   // Plano Básico: equipe bloqueada, com upgrade pro PRO (PLAN-2 Fase 4).
   if (plano === "basico") {
@@ -138,6 +181,12 @@ export function GerenciarEquipe({
           Convidar
         </Button>
       </div>
+
+      {erro && !abrindo ? (
+        <p className="rounded-xl bg-erro-fundo px-3 py-2 text-legenda text-erro">
+          {erro}
+        </p>
+      ) : null}
 
       {abrindo ? (
         <Cartao className="space-y-3 border-principal">
@@ -233,17 +282,14 @@ export function GerenciarEquipe({
           </h2>
           <ul className="space-y-3">
             {funcionarios.map((f) => (
-              <Cartao
-                key={f.id}
-                className="flex items-center justify-between gap-3"
-              >
-                <div>
-                  <p className="font-medium text-texto">{f.nome}</p>
-                  <p className="text-legenda text-texto-secundario">
-                    {f.osNoMes} {f.osNoMes === 1 ? "OS" : "OS"} no mês
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
+              <Cartao key={f.id} className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium text-texto">{f.nome}</p>
+                    <p className="text-legenda text-texto-secundario">
+                      {f.osNoMes} OS no mês
+                    </p>
+                  </div>
                   <span
                     className={
                       f.ativo
@@ -253,13 +299,40 @@ export function GerenciarEquipe({
                   >
                     {f.ativo ? "Ativo" : "Inativo"}
                   </span>
+                </div>
+                <div className="flex gap-2">
                   <Button
                     variant="secundario"
                     size="sm"
-                    onClick={() => alternarAtivo(f.id, !f.ativo)}
+                    className="flex-1"
+                    onClick={() =>
+                      setConfirmacao({
+                        tipo: "alternar",
+                        id: f.id,
+                        nome: f.nome,
+                        ativo: f.ativo,
+                      })
+                    }
                     disabled={ocupado}
                   >
                     {f.ativo ? "Desativar" : "Reativar"}
+                  </Button>
+                  <Button
+                    variant="secundario"
+                    size="sm"
+                    className="flex-1 text-erro"
+                    onClick={() =>
+                      setConfirmacao({
+                        tipo: "excluir",
+                        id: f.id,
+                        nome: f.nome,
+                      })
+                    }
+                    disabled={ocupado}
+                    aria-label={`Excluir ${f.nome}`}
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    Excluir
                   </Button>
                 </div>
               </Cartao>
@@ -267,6 +340,16 @@ export function GerenciarEquipe({
           </ul>
         </div>
       ) : null}
+      <ModalConfirmacao
+        aberto={txtConf !== null}
+        titulo={txtConf?.titulo ?? ""}
+        mensagem={txtConf?.mensagem ?? ""}
+        textoConfirmar={txtConf?.confirmar}
+        perigo={txtConf?.perigo}
+        ocupado={ocupado}
+        onConfirmar={confirmar}
+        onCancelar={() => setConfirmacao(null)}
+      />
     </section>
   );
 }

@@ -5,11 +5,12 @@ import { headers } from "next/headers";
 import { membroAtual } from "@/lib/permissoes";
 import { obterStripe } from "@/lib/stripe/cliente";
 import {
+  adicionaisPorFuncionarios,
   itensAssinatura,
   itensDoPlano,
   planoDaAssinatura,
-  planoPorFuncionarios,
   priceBasico,
+  priceFuncionario,
   pricePro,
   type Plano,
 } from "@/lib/stripe/planos";
@@ -232,6 +233,87 @@ export async function atualizarParaPro(): Promise<Resultado> {
   return { ok: true };
 }
 
+/**
+ * Rebaixa a assinatura de PRO para Básico (só na Conta, com confirmação). Troca
+ * o item PRO (e os adicionais) pelo Básico no Stripe com proração, marca
+ * `plano=basico` e DESATIVA toda a equipe na hora — o acesso dos funcionários é
+ * cortado, mas o HISTÓRICO fica intacto (só vira `ativo=false`; as OS que eles
+ * registraram continuam no Pátio e nos relatórios). Convites pendentes são
+ * cancelados (não fazem sentido no Básico).
+ */
+export async function rebaixarParaBasico(): Promise<Resultado> {
+  const membro = await membroAtual();
+  if (!membro || membro.papel !== "patrao") {
+    return { ok: false, erro: "Só o dono pode mudar o plano." };
+  }
+
+  const sb = await criarClienteServidor();
+  const { data: emp } = await sb
+    .from("empresas")
+    .select("stripe_subscription_id")
+    .eq("id", membro.empresaId)
+    .maybeSingle();
+  if (!emp?.stripe_subscription_id) {
+    return { ok: false, erro: "Você ainda não tem uma assinatura ativa." };
+  }
+
+  const pBasico = priceBasico();
+  const pPro = pricePro();
+  if (!pBasico) return { ok: false, erro: "Plano Básico indisponível no momento." };
+
+  let stripe;
+  try {
+    stripe = obterStripe();
+  } catch {
+    return { ok: false, erro: "Pagamento indisponível no momento." };
+  }
+
+  const svc = criarClienteServico();
+  const sub = await stripe.subscriptions.retrieve(emp.stripe_subscription_id);
+  const temBasico = sub.items.data.some((i) => i.price.id === pBasico);
+  const temPro = pPro ? sub.items.data.some((i) => i.price.id === pPro) : false;
+
+  // Se ainda não está no Básico puro, troca os itens: mantém/adiciona o Básico e
+  // remove PRO + adicionais.
+  if (temPro || !temBasico) {
+    const updates: {
+      id?: string;
+      price?: string;
+      quantity?: number;
+      deleted?: boolean;
+    }[] = sub.items.data.map((it) =>
+      it.price.id === pBasico
+        ? { id: it.id, quantity: 1 }
+        : { id: it.id, deleted: true },
+    );
+    if (!temBasico) updates.push({ price: pBasico, quantity: 1 });
+
+    await stripe.subscriptions.update(emp.stripe_subscription_id, {
+      items: updates,
+      proration_behavior: "create_prorations",
+    });
+  }
+
+  // Equipe perde o acesso na hora (histórico preservado: só `ativo=false`).
+  await svc
+    .from("membros")
+    .update({ ativo: false })
+    .eq("empresa_id", membro.empresaId)
+    .eq("papel", "funcionario");
+  // Convites pendentes não valem no Básico.
+  await svc
+    .from("convites")
+    .delete()
+    .eq("empresa_id", membro.empresaId)
+    .eq("usado", false);
+
+  await svc
+    .from("empresas")
+    .update({ plano: "basico" })
+    .eq("id", membro.empresaId);
+  return { ok: true };
+}
+
 /** Abre o portal do cliente do Stripe (trocar cartão, cancelar, ver faturas). */
 export async function abrirPortal(): Promise<Resultado<{ url: string }>> {
   const membro = await membroAtual();
@@ -265,10 +347,12 @@ export async function abrirPortal(): Promise<Resultado<{ url: string }>> {
 }
 
 /**
- * Sincroniza a assinatura com o nº de funcionários ativos (Básico↔PRO e
- * adicionais). Chamada quando um funcionário é ativado/desativado ou aceita o
- * convite. Sem assinatura (ainda em teste) ou sem Stripe configurado, não faz
- * nada — não pode quebrar o fluxo da equipe.
+ * Mantém só a quantidade de "funcionário adicional" (3º em diante) em dia com o
+ * nº de vagas (funcionários ATIVOS + convites pendentes). NUNCA troca o plano
+ * (Básico↔PRO) nem escreve `empresas.plano`: isso é decisão EXPLÍCITA do patrão
+ * na tela Conta (`atualizarParaPro` / `rebaixarParaBasico`). Assim desativar ou
+ * excluir funcionário não rebaixa o plano nem bloqueia a seção Equipe — só
+ * ajusta o valor dos adicionais. Sem assinatura ou sem Stripe, não faz nada.
  */
 export async function sincronizarAssinaturaFuncionarios(
   empresaId: string,
@@ -281,6 +365,10 @@ export async function sincronizarAssinaturaFuncionarios(
     .maybeSingle();
   if (!emp?.stripe_subscription_id) return;
 
+  const pPro = pricePro();
+  const pAdd = priceFuncionario();
+  if (!pPro || !pAdd) return;
+
   let stripe;
   try {
     stripe = obterStripe();
@@ -289,8 +377,8 @@ export async function sincronizarAssinaturaFuncionarios(
   }
 
   // "Vagas" = funcionários ATIVOS + convites PENDENTES (ainda não aceitos e não
-  // expirados). Assim convidar o 3º já cobra o extra na hora — não espera o
-  // funcionário aceitar. Cancelar o convite ou desativar o funcionário baixa.
+  // expirados). Assim convidar o 3º já cobra o extra na hora; cancelar o convite
+  // ou desativar o funcionário baixa o extra — mas o PLANO não muda.
   const [ativosRes, pendentesRes] = await Promise.all([
     service
       .from("membros")
@@ -307,42 +395,35 @@ export async function sincronizarAssinaturaFuncionarios(
       .gt("expira_em", new Date().toISOString()),
   ]);
   const vagas = (ativosRes.count ?? 0) + (pendentesRes.count ?? 0);
-
-  const alvo = itensAssinatura(vagas);
-  if (alvo.length === 0) return;
+  const adicionais = adicionaisPorFuncionarios(vagas);
 
   const sub = await stripe.subscriptions.retrieve(emp.stripe_subscription_id);
-  const alvoPorPreco = new Map(alvo.map((i) => [i.price, i.quantity]));
+  // Só mexe em assinatura PRO. No Básico não há adicionais, e o plano só troca
+  // na Conta — nunca por conta do nº de funcionários.
+  if (!sub.items.data.some((i) => i.price.id === pPro)) return;
 
-  const updates: {
-    id?: string;
-    price?: string;
-    quantity?: number;
-    deleted?: boolean;
-  }[] = [];
+  const itemAdd = sub.items.data.find((i) => i.price.id === pAdd);
 
-  // Ajusta/zera os itens existentes.
-  for (const it of sub.items.data) {
-    const precoId = it.price.id;
-    if (alvoPorPreco.has(precoId)) {
-      updates.push({ id: it.id, quantity: alvoPorPreco.get(precoId) });
-      alvoPorPreco.delete(precoId);
+  if (adicionais > 0) {
+    if (itemAdd) {
+      if ((itemAdd.quantity ?? 0) !== adicionais) {
+        await stripe.subscriptions.update(emp.stripe_subscription_id, {
+          items: [{ id: itemAdd.id, quantity: adicionais }],
+          proration_behavior: "create_prorations",
+        });
+      }
     } else {
-      updates.push({ id: it.id, deleted: true });
+      await stripe.subscriptions.update(emp.stripe_subscription_id, {
+        items: [{ price: pAdd, quantity: adicionais }],
+        proration_behavior: "create_prorations",
+      });
     }
+  } else if (itemAdd) {
+    await stripe.subscriptions.update(emp.stripe_subscription_id, {
+      items: [{ id: itemAdd.id, deleted: true }],
+      proration_behavior: "create_prorations",
+    });
   }
-  // Adiciona os que faltam.
-  for (const [price, quantity] of alvoPorPreco) {
-    updates.push({ price, quantity });
-  }
-
-  await stripe.subscriptions.update(emp.stripe_subscription_id, {
-    items: updates,
-    proration_behavior: "create_prorations",
-  });
-
-  await service
-    .from("empresas")
-    .update({ plano: planoPorFuncionarios(vagas) })
-    .eq("id", empresaId);
+  // Não escreve `empresas.plano`: o item PRO fica intacto, então o webhook
+  // `subscription.updated` mantém `plano = "pro"`.
 }

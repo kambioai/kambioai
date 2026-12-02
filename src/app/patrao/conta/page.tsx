@@ -2,6 +2,7 @@ import {
   BotaoAssinar,
   BotaoPortal,
 } from "@/components/assinatura/botoes-assinatura";
+import { GerenciarPlano } from "@/components/assinatura/gerenciar-plano";
 import { BotaoSair } from "@/components/auth/botao-sair";
 import { DadosLgpd } from "@/components/conta/dados-lgpd";
 import { AtivarPush } from "@/components/push/ativar-push";
@@ -74,7 +75,10 @@ export default async function Conta() {
           </span>
         </div>
         {assinatura.jaAssinou ? (
-          <BotaoPortal className="mt-3" />
+          <>
+            <BotaoPortal className="mt-3" />
+            <GerenciarPlano plano={assinatura.plano} />
+          </>
         ) : (
           <BotaoAssinar className="mt-3">Assinar o Kambio</BotaoAssinar>
         )}
