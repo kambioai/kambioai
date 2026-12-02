@@ -17,6 +17,7 @@ import {
 } from "@/components/cartao-confirmacao/cartao-confirmacao";
 import { CartaoLembrete } from "@/components/cartao-confirmacao/cartao-lembrete";
 import { ModalCorrigir } from "@/components/cartao-confirmacao/modal-corrigir";
+import { ModalCadastrarItem } from "@/components/cartao-confirmacao/modal-cadastrar-item";
 import {
   ModalCorrigirLembrete,
   type LembreteEdit,
@@ -31,7 +32,12 @@ interface CartaoVoz {
   modelo: string | null;
   cliente: string | null;
   pagamentoRotulo: string;
-  itens: { descricao: string; quantidade: number; precoCentavos: number }[];
+  itens: {
+    descricao: string;
+    quantidade: number;
+    precoCentavos: number;
+    foraDoCatalogo: boolean;
+  }[];
   totalCentavos: number;
   custoTotalCentavos: number;
   taxaCentavos: number;
@@ -89,6 +95,7 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
   const [salvando, setSalvando] = useState(false);
   const [editando, setEditando] = useState(false);
   const [editandoLembrete, setEditandoLembrete] = useState(false);
+  const [cadastrandoItem, setCadastrandoItem] = useState<number | null>(null);
   const [segundos, setSegundos] = useState(0);
   const [msgSalvo, setMsgSalvo] = useState(
     "A OS foi salva e o estoque foi atualizado.",
@@ -248,6 +255,20 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
     }
   }
 
+  /** M4.7: item fora do catálogo foi cadastrado → re-casa na OS e recalcula. */
+  async function aoCadastrarItem(novoId: string) {
+    if (!cartao || cadastrandoItem === null) return;
+    const idx = cadastrandoItem;
+    const novoIntent: IntentOS = {
+      ...cartao.intent,
+      itens: cartao.intent.itens.map((it, i) =>
+        i === idx ? { ...it, itemId: novoId, descricao: "" } : it,
+      ),
+    };
+    setCadastrandoItem(null);
+    await aplicarCorrecao(novoIntent);
+  }
+
   async function confirmar() {
     if (!cartao) return;
     setSalvando(true);
@@ -332,6 +353,7 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
     setDigitando(false);
     setEditando(false);
     setEditandoLembrete(false);
+    setCadastrandoItem(null);
     setModo("inicio");
   }
 
@@ -375,6 +397,9 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
           mostrarDinheiro={cartao.mostrarDinheiro}
           onConfirmar={confirmar}
           onCorrigir={() => setEditando(true)}
+          onCadastrarItem={
+            cartao.mostrarDinheiro ? (i) => setCadastrandoItem(i) : undefined
+          }
           salvando={salvando}
         />
         <button
@@ -393,6 +418,14 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
             ocupado={salvando}
             onAplicar={aplicarCorrecao}
             onFechar={() => setEditando(false)}
+          />
+        ) : null}
+
+        {cadastrandoItem !== null ? (
+          <ModalCadastrarItem
+            nomeInicial={cartao.itens[cadastrandoItem]?.descricao ?? ""}
+            onCadastrado={aoCadastrarItem}
+            onFechar={() => setCadastrandoItem(null)}
           />
         ) : null}
       </section>

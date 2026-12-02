@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { TriangleAlert } from "lucide-react";
+import { Plus, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
@@ -15,7 +15,12 @@ export interface DadosConfirmacao {
   modelo: string;
   cliente: string | null;
   pagamento: string;
-  itens: { descricao: string; quantidade: number; precoCentavos: number }[];
+  itens: {
+    descricao: string;
+    quantidade: number;
+    precoCentavos: number;
+    foraDoCatalogo?: boolean;
+  }[];
   totalCentavos: number;
   custoCentavos: number;
   taxaCentavos: number;
@@ -27,6 +32,7 @@ export function CartaoConfirmacao({
   campoCustoPeca = false,
   onConfirmar,
   onCorrigir,
+  onCadastrarItem,
   salvando = false,
 }: {
   dados: DadosConfirmacao;
@@ -35,6 +41,8 @@ export function CartaoConfirmacao({
   onConfirmar?: () => void;
   /** Ação do "Corrigir". */
   onCorrigir?: () => void;
+  /** M4.7: abre o cadastro do item fora do catálogo (índice do item). */
+  onCadastrarItem?: (index: number) => void;
   salvando?: boolean;
   /**
    * Campo onde o FUNCIONÁRIO informa quanto pagou numa peça que ele mesmo
@@ -66,18 +74,32 @@ export function CartaoConfirmacao({
 
       <ul className="divide-y divide-linha rounded-xl border border-linha">
         {dados.itens.map((item, i) => (
-          <li
-            key={`${item.descricao}-${i}`}
-            className="flex items-center justify-between gap-3 px-3 py-2.5"
-          >
-            <span className="text-corpo text-texto">
-              {item.quantidade > 1 ? `${item.quantidade}× ` : ""}
-              {item.descricao}
-            </span>
-            <ValorReais
-              centavos={item.precoCentavos * item.quantidade}
-              className="text-texto"
-            />
+          <li key={`${item.descricao}-${i}`} className="px-3 py-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-corpo text-texto">
+                {item.quantidade > 1 ? `${item.quantidade}× ` : ""}
+                {item.descricao}
+              </span>
+              <ValorReais
+                centavos={item.precoCentavos * item.quantidade}
+                className="text-texto"
+              />
+            </div>
+            {onCadastrarItem && item.foraDoCatalogo ? (
+              <div className="mt-1.5 flex items-center justify-between gap-2">
+                <span className="text-legenda text-atencao">
+                  Fora do catálogo
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onCadastrarItem(i)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-destaque px-2.5 py-1 text-legenda font-medium text-destaque outline-none hover:bg-destaque/5 focus-visible:ring-2 focus-visible:ring-destaque"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Cadastrar item
+                </button>
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>

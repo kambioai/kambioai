@@ -154,9 +154,10 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 - **Onde**: `src/components/tela-falar.tsx`, `src/components/cartao-confirmacao/cartao-confirmacao.tsx`, `cartao-lembrete.tsx`, `src/components/botao-falar/botao-falar.tsx`.
 - **Pronto quando**: "corrigir" edita sem apagar; botões grandes no mobile; cancelar funciona; timer visível e sem corte antecipado.
 
-## Fase 9 — Voz: inteligência e robustez
+## Fase 9 — Voz: inteligência e robustez ✅
 - **Branch**: `f2-09-voz-inteligencia`
-- **Já feito na Fase 8**: **M4.6** (silêncio → "Não ouvi nada. Fale de novo."); parte de **M4.3** (placa livre + sempre extraída); parte de **M4.7** (item fora do catálogo casado por significado). **Falta** aqui: autocorreção na fala ("errei, é a placa X") e o botão **"Cadastrar item"** inline (M4.7).
+- **Status**: ✅ Concluída (02/12/2026) — mesclada na `main`. **M4.3**: autocorreção na fala (prompt) — "errei, é a ABC1D23"/"não, foi balanceamento"/"na verdade no pix" → usa sempre o valor corrigido (testado ao vivo); frases longas capturam tudo. **M4.7**: item **fora do catálogo** mostra "Cadastrar item" no cartão → modal (produto/serviço, nome pré-preenchido, custo/preço/estoque/mínimo, mesmos campos do estoque) → `adicionarItem` (agora devolve o `id`) → a OS **re-casa** o item (seta `itemId` no intent) e **recalcula** via `/api/voz/recalcular`. Só pro patrão (quem define preço). **M4.6** já tinha saído na Fase 8 (silêncio → "Não ouvi nada"). Vistoria verde (52 testes).
+- **Já feito na Fase 8**: **M4.6** (silêncio → "Não ouvi nada. Fale de novo."); parte de **M4.3** (placa livre + sempre extraída); parte de **M4.7** (item fora do catálogo casado por significado).
 - **Itens**:
   - **M4.3** — IA entende frase mais longa e **autocorreção** na fala (ex.: "errei, não é essa placa, é a X") → usar a placa certa. (Parte da lentidão já foi resolvida ao desligar o "pensamento"; aqui é ajuste de **prompt**.)
   - **M4.6 (bug)** — áudio **vazio/silêncio** hoje faz a IA **alucinar** uma OS falsa; deve devolver **"Não ouvi nada, fale novamente"**.
@@ -201,7 +202,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 | 6 | `f2-06-painel-limpeza` | Painel: limpeza/filtros/custos | M2.1, M2.2, M2.3, M2.5, M2.7(parte), M2.9, M4.5(parte) |
 | 7 ✅ | `f2-07-navegacao-estrutura` (+ `f2-07b-fechamento-historico`) | Fechamento/Estoque/Pátio + sino + sidebar + abas/Histórico do Fechamento | M2.4, M2.6, M2.7, M2.8, #3 + Histórico |
 | 8 ✅ | `f2-08-voz-ux` | Voz: cartão/gravação + motor Groq (structured outputs) + fluidez + placa livre + orçamento auto | M4, M4.1, M4.2, M4.4 + extras (M4.6, parte de M4.3/M4.7) |
-| 9 | `f2-09-voz-inteligencia` | Voz: inteligência e robustez | M4.3, M4.6, M4.7 |
+| 9 ✅ | `f2-09-voz-inteligencia` | Voz: inteligência e robustez (autocorreção + cadastrar item inline) | M4.3, M4.6, M4.7 |
 | 10 | `f2-10-push-lembretes` | Lembretes → push nativo | M4.5, M7.1, M7.2 |
 | 11 | `f2-11-equipe-conta` | Equipe e Conta: ajustes | M6.1, M6.2, M6.3 |
 
