@@ -169,8 +169,9 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 
 # BLOCO 7 — Notificações, Equipe, Conta
 
-## Fase 10 — Lembretes e push nativo
+## Fase 10 — Lembretes e push nativo ✅
 - **Branch**: `f2-10-push-lembretes`
+- **Status**: ✅ Concluída (02/12/2026) — mesclada na `main`. **M7.2**: avisos **ligados por padrão** (`AutoAtivarPush` no app-shell pede permissão 1x por aparelho) + **modal de confirmação ao desligar** na Conta. **M7.1**: botão branco (já resolvido pelo `cn()` da Fase 6). **M4.5**: lembrete→push já roda pelo cron de 5 min; corrigir edita o texto + botões largos (Fase 8). **Push novo** (p/ o aviso do M7.2 ser verdadeiro): **OS paga** e **mudança de status** feitas por funcionário → avisam o patrão (`notificarOsPaga`/`notificarStatus`). **🔒 Bug de segurança corrigido:** o funcionário herdava `papel=patrao` no pipeline de voz (RLS `membros_select` deixa ver todos os membros; `.limit(1)` sem filtrar pegava o patrão) → via custo/lucro no cartão. Corrigido com filtro `usuario_id = auth.uid()` em `voz-core` e `operacao`. **Áudio (voz do funcionário no celular):** removida a conversão pra WAV (`OfflineAudioContext` a 16 kHz **produz silêncio no iOS** → Whisper alucinava "E aí"); agora envia o áudio **nativo** (webm/mp4) direto pro Whisper. *(Obs.: o microfone exige contexto seguro — HTTPS ou localhost; LAN por HTTP bloqueia/silencia o mic.)* Vistoria verde (52 testes).
 - **Itens**:
   - **M4.5** — lembrete vira **push nativo** no celular (com som), não mais um bloco no Painel. Botões "criar lembrete/corrigir" mais largos; "corrigir" abre o campo pra **editar o texto** e aí sim criar.
   - **M7.2** — "ativar avisos" **ligado por padrão** (pede permissão ao celular por padrão); desligar abre **modal de confirmação** avisando que deixará de ser avisado (OS paga, mudança de status, lembrete).
@@ -203,7 +204,7 @@ Três itens revertem coisas já decididas. Confirmados pelo dono:
 | 7 ✅ | `f2-07-navegacao-estrutura` (+ `f2-07b-fechamento-historico`) | Fechamento/Estoque/Pátio + sino + sidebar + abas/Histórico do Fechamento | M2.4, M2.6, M2.7, M2.8, #3 + Histórico |
 | 8 ✅ | `f2-08-voz-ux` | Voz: cartão/gravação + motor Groq (structured outputs) + fluidez + placa livre + orçamento auto | M4, M4.1, M4.2, M4.4 + extras (M4.6, parte de M4.3/M4.7) |
 | 9 ✅ | `f2-09-voz-inteligencia` | Voz: inteligência e robustez (autocorreção + cadastrar item inline) | M4.3, M4.6, M4.7 |
-| 10 | `f2-10-push-lembretes` | Lembretes → push nativo | M4.5, M7.1, M7.2 |
+| 10 ✅ | `f2-10-push-lembretes` | Lembretes → push nativo (+ push OS paga/status, fix segurança papel, áudio nativo mobile) | M4.5, M7.1, M7.2 |
 | 11 | `f2-11-equipe-conta` | Equipe e Conta: ajustes | M6.1, M6.2, M6.3 |
 
 ---

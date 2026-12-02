@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { garantirEscrita } from "@/lib/permissoes";
+import { notificarOsPaga } from "@/server/notificacoes";
 import { placaMaiuscula } from "@/lib/placa";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { carregarContexto, intentSchema, processar } from "@/server/voz-core";
@@ -96,6 +97,15 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { erro: "Não consegui salvar a OS. Tente de novo." },
       { status: 500 },
+    );
+  }
+
+  // Avisa o patrão quando o FUNCIONÁRIO registrou uma OS paga (M7.2).
+  if (ctx.papel === "funcionario" && intent.status === "entregue" && intent.forma) {
+    await notificarOsPaga(
+      ctx.empresaId,
+      intent.placa ? placaMaiuscula(intent.placa) : null,
+      totais.totalCentavos,
     );
   }
 

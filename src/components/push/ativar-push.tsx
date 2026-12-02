@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Bell, BellOff, BellRing } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ModalConfirmacao } from "@/components/ui/modal-confirmacao";
 import {
   assinarPush,
   cancelarPush,
@@ -20,6 +21,7 @@ export function AtivarPush() {
   const [estado, setEstado] = useState<EstadoPush | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [confirmandoDesligar, setConfirmandoDesligar] = useState(false);
 
   useEffect(() => {
     estadoPush().then(setEstado);
@@ -86,7 +88,7 @@ export function AtivarPush() {
                 <Button
                   variant="secundario"
                   size="sm"
-                  onClick={desligar}
+                  onClick={() => setConfirmandoDesligar(true)}
                   disabled={ocupado}
                 >
                   <BellOff className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -102,6 +104,20 @@ export function AtivarPush() {
           ) : null}
         </div>
       </div>
+
+      <ModalConfirmacao
+        aberto={confirmandoDesligar}
+        titulo="Desligar os avisos?"
+        mensagem="Você deixará de ser avisado no celular sobre OS paga, mudança de status e lembretes."
+        textoConfirmar="Desligar"
+        perigo
+        ocupado={ocupado}
+        onConfirmar={() => {
+          setConfirmandoDesligar(false);
+          desligar();
+        }}
+        onCancelar={() => setConfirmandoDesligar(false)}
+      />
     </Cartao>
   );
 }

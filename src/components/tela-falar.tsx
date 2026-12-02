@@ -24,7 +24,6 @@ import {
 } from "@/components/cartao-confirmacao/modal-corrigir-lembrete";
 import { Button } from "@/components/ui/button";
 import { Esqueleto } from "@/components/ui/esqueleto";
-import { blobParaWav } from "@/lib/audio/wav";
 import type { IntentOS } from "@/server/voz-core";
 
 interface CartaoVoz {
@@ -121,13 +120,15 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
     setErro(null);
     canceladoRef.current = false;
     try {
-      // Desliga noise suppression e auto-gain: eles "rampeiam" no início e
-      // engolem a primeira palavra (a placa). Mono pra transcrição.
+      // Deixa o processamento padrão LIGADO (echo/noise/auto-gain): o auto-gain
+      // garante volume suficiente pro Whisper não "ouvir" silêncio e alucinar.
+      // A primeira palavra (a placa) é protegida pelo WARM-UP abaixo, não por
+      // desligar o ganho. Mono, 16 kHz, que é o ideal pra transcrição.
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
-          noiseSuppression: false,
-          autoGainControl: false,
+          noiseSuppression: true,
+          autoGainControl: true,
           channelCount: 1,
         },
       });
@@ -145,18 +146,14 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
           return;
         }
         setModo("processando");
-        const bruto = new Blob(pedacosRef.current, {
+        // Envia o áudio NATIVO do MediaRecorder (webm no desktop, mp4 no iOS).
+        // O Whisper do Groq aceita esses formatos direto. NÃO converter pra WAV:
+        // o OfflineAudioContext a 16 kHz produzia SILÊNCIO em alguns celulares
+        // (iOS não o suporta), e o áudio do funcionário no telefone chegava mudo
+        // → Whisper alucinava "E aí". — PLAN-2 Fase 10.
+        const audio = new Blob(pedacosRef.current, {
           type: mr.mimeType || "audio/webm",
         });
-        // Converte para WAV limpo (mono 16 kHz) antes de enviar: o .webm do
-        // MediaRecorder não tem cabeçalho de duração e o Gemini trunca áudios
-        // mais longos. Se a conversão falhar, envia o original (não piora nada).
-        let audio = bruto;
-        try {
-          audio = await blobParaWav(bruto);
-        } catch {
-          audio = bruto;
-        }
         await enviar({ audio });
       };
       gravadorRef.current = mr;
@@ -206,7 +203,16 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
     try {
       const fd = new FormData();
       if (entrada.audio) {
-        const ext = entrada.audio.type.includes("wav") ? "wav" : "webm";
+        // Extensão conforme o formato real (o Groq usa o nome do arquivo).
+        const t = entrada.audio.type;
+        const ext =
+          t.includes("mp4") || t.includes("m4a")
+            ? "m4a"
+            : t.includes("ogg")
+              ? "ogg"
+              : t.includes("wav")
+                ? "wav"
+                : "webm";
         fd.append("audio", entrada.audio, `fala.${ext}`);
       }
       if (entrada.texto) fd.append("texto", entrada.texto);

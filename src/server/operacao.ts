@@ -7,7 +7,43 @@ import {
   type TaxaCalculo,
 } from "@/lib/dinheiro/calculo";
 import { garantirEscrita } from "@/lib/permissoes";
+import { notificarOsPaga, notificarStatus } from "@/server/notificacoes";
 import { criarClienteServidor } from "@/lib/supabase/server";
+
+/** Membro ativo do usuário logado (papel + empresa), para decidir avisos. */
+async function membroAtual(
+  sb: Awaited<ReturnType<typeof criarClienteServidor>>,
+): Promise<{ papel: string; empresaId: string } | null> {
+  const {
+    data: { user },
+  } = await sb.auth.getUser();
+  if (!user) return null;
+  // Filtra pelo usuário logado: a RLS deixa ver outros membros da empresa, e
+  // sem este filtro o .limit(1) pegava um qualquer (ex.: o patrão).
+  const { data } = await sb
+    .from("membros")
+    .select("papel, empresa_id")
+    .eq("usuario_id", user.id)
+    .eq("ativo", true)
+    .maybeSingle();
+  return data?.empresa_id
+    ? { papel: data.papel, empresaId: data.empresa_id }
+    : null;
+}
+
+/** Placa da OS (para o texto do aviso), ou null. */
+async function placaDaOS(
+  sb: Awaited<ReturnType<typeof criarClienteServidor>>,
+  osId: string,
+): Promise<string | null> {
+  const { data } = await sb
+    .from("ordens_servico")
+    .select("veiculos(placa)")
+    .eq("id", osId)
+    .maybeSingle();
+  const v = data?.veiculos as { placa?: string } | null;
+  return v?.placa ?? null;
+}
 
 // Escrita da operação (CLAUDE.md §3): tudo no SERVIDOR, sob RLS, validado.
 // Dinheiro em centavos; cálculo de taxa/lucro só aqui.
@@ -53,6 +89,12 @@ export async function mudarStatusOS(
     .update({ status })
     .eq("id", osId);
   if (error) return { ok: false, erro: "Não consegui mudar o status." };
+
+  // Avisa o patrão quando foi o FUNCIONÁRIO que mudou o status (M7.2).
+  const membro = await membroAtual(sb);
+  if (membro?.papel === "funcionario") {
+    await notificarStatus(membro.empresaId, await placaDaOS(sb, osId), status);
+  }
   return { ok: true };
 }
 
@@ -78,7 +120,7 @@ export async function entregarOS(
 
   const { data: os } = await sb
     .from("ordens_servico")
-    .select("total, custo_total")
+    .select("total, custo_total, veiculos(placa)")
     .eq("id", osId)
     .maybeSingle();
   if (!os) return { ok: false, erro: "OS não encontrada." };
@@ -106,6 +148,13 @@ export async function entregarOS(
     })
     .eq("id", osId);
   if (error) return { ok: false, erro: "Não consegui entregar a OS." };
+
+  // Avisa o patrão quando foi o FUNCIONÁRIO que entregou/recebeu (M7.2).
+  const membro = await membroAtual(sb);
+  if (membro?.papel === "funcionario") {
+    const placa = (os.veiculos as { placa?: string } | null)?.placa ?? null;
+    await notificarOsPaga(membro.empresaId, placa, os.total);
+  }
   return { ok: true };
 }
 
