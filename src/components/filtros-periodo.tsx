@@ -2,15 +2,16 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { CalendarDays } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { periodos, type Periodo } from "@/lib/periodo";
 import { cn } from "@/lib/utils";
 
 /**
- * Filtros de período do Painel (Hoje / Ontem / 7 dias / Personalizado).
- * Os fixos são links que mudam `?periodo=`; o "Personalizado" abre um calendário
- * (data de início e fim) e navega com `?periodo=personalizado&de=…&ate=…`.
+ * Filtros de período do Painel (Hoje / Ontem / Este mês / Mês passado) + um
+ * ícone de calendário pro "personalizado" (abre início e fim, economiza espaço).
+ * Os fixos mudam `?periodo=`; o calendário navega com `?periodo=personalizado&de=…&ate=…`.
  */
 export function FiltrosPeriodo({
   atual,
@@ -47,15 +48,10 @@ export function FiltrosPeriodo({
     router.push(`${base}?periodo=personalizado&de=${d}&ate=${a}`);
   }
 
-  const chips: { chave: Periodo; rotulo: string }[] = [
-    ...periodos,
-    { chave: "personalizado", rotulo: "Personalizado" },
-  ];
-
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Período">
-        {chips.map((p) => (
+        {periodos.map((p) => (
           <button
             key={p.chave}
             type="button"
@@ -71,6 +67,23 @@ export function FiltrosPeriodo({
             {p.rotulo}
           </button>
         ))}
+
+        {/* Calendário (personalizado) — ícone pra economizar espaço. */}
+        <button
+          type="button"
+          onClick={() => irPara("personalizado")}
+          aria-current={atual === "personalizado" ? "true" : undefined}
+          aria-label="Escolher um período no calendário"
+          title="Escolher no calendário"
+          className={cn(
+            "grid h-[30px] w-9 place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-principal",
+            atual === "personalizado"
+              ? "bg-principal text-white"
+              : "border border-linha bg-superficie text-texto-secundario hover:text-principal",
+          )}
+        >
+          <CalendarDays className="h-4 w-4" aria-hidden="true" />
+        </button>
       </div>
 
       {mostrarCalendario ? (

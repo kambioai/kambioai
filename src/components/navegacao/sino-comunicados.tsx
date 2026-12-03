@@ -99,7 +99,10 @@ export function SinoComunicados({ avisos }: { avisos: Aviso[] }) {
         <div
           role="dialog"
           aria-label="Avisos"
-          className="absolute right-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-linha bg-superficie shadow-lg"
+          // Celular: painel fixo enquadrado na tela (16px de cada lado), logo
+          // abaixo do topo — o `right-0` ancorado no sino (ícone do meio) fazia
+          // vazar pra esquerda. Computador (sm+): volta a ser um dropdown do sino.
+          className="fixed inset-x-4 top-[3.75rem] z-50 overflow-hidden rounded-2xl border border-linha bg-superficie shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-80 sm:max-w-[calc(100vw-2rem)]"
         >
           <div className="border-b border-linha px-4 py-3">
             <p className="font-grotesk font-bold text-principal">Avisos</p>

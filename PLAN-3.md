@@ -95,8 +95,9 @@ Itens que alteram modelo de dados, stack ou identidade visual. O CLAUDE.md é at
 
 # BLOCO 4 — Painel
 
-## Fase 5 — Painel: quanto falta pra pagar o mês e pra lucrar (melhoria #1)
-- **Branch**: `f3-05-painel-meta`
+## Fase 5 — Painel: quanto falta pra pagar o mês e pra lucrar (melhoria #1) ✅
+- **Branch**: `f3-05-painel-meta` (+ ajustes em `f3-05b-painel-ajustes`)
+- **Status**: ✅ Concluída (03/12/2026) — mesclada na `main`. Bloco **"Meta do mês"** no Painel (`BlocoMeta`): quanto falta pra pagar as contas fixas do mês (`custos_fixos − lucro do mês`) e, depois, "é lucro"; 3 estados (falta/pago/sem contas), função pura `calcularMeta` (5 testes). **Ajustes do dono (5b):** filtros viraram **Hoje · Ontem · Este mês · Mês passado** + ícone de calendário (removido "7 dias"); a meta passou a **seguir o mês do filtro** (mês passado → mês anterior, com o nome do mês no título); números dos cards **responsivos** (`clamp` + truncate) pra não vazar; eixo X do gráfico com **dia + dia da semana** ("Hoje"/"Ontem" nos últimos); painel do **sino** reenquadrado no celular (era `right-0` ancorado no ícone do meio → vazava). Vistoria verde (78 testes).
 - **Itens**:
   - **#1** — bloco novo mostrando **quanto falta pra pagar o custo fixo do mês** (soma de `custos_fixos` − lucro acumulado no mês) e **quanto falta pra começar a lucrar de fato** (ponto em que o lucro do mês passa a cobrir os custos). Linguagem de dono de oficina ("faltam R$ X pra pagar as contas do mês", "depois disso é lucro"). **Só patrão** (envolve custo). Cálculo no servidor.
 - **Onde**: `src/app/patrao/painel/page.tsx`, `src/lib/dados/` (meta mensal), novo componente de bloco-meta, `tests/` do cálculo. CLAUDE.md §10 (linguagem).
@@ -140,7 +141,7 @@ Itens que alteram modelo de dados, stack ou identidade visual. O CLAUDE.md é at
 | 2 ✅ | `f3-02-senha-forte` | Senha forte no cadastro (patrão + funcionário) + olho | #2 | 🔒 segurança |
 | 3 ✅ | `f3-03-patio` | Pátio: autor, "criada em", cores, filtro, remover últimos | #3, #3.2, #3.3, #3.4, #3.5 | 🐞+✨ |
 | 4 ✅ | `f3-04-editar-os` | Abrir/editar OS e orçamento nos 2 perfis (editor da voz) + migração 0019 | #3.1 | ✨ melhoria |
-| 5 | `f3-05-painel-meta` | Painel: falta pra pagar o mês / começar a lucrar | #1 | ✨ melhoria |
+| 5 ✅ | `f3-05-painel-meta` (+ ajustes) | Painel: meta do mês + filtros/cards/gráfico/sino | #1 | ✨ melhoria |
 | 6 | `f3-06-voz-veiculo` | Voz reconhece marca/modelo/ano/km | #4 | ✨ melhoria |
 | 7 | `f3-07-pdf-orcamento` | PDF de OS/orçamento + logo (Storage) | #5 | ✨ melhoria |
 

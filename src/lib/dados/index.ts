@@ -9,6 +9,7 @@
 // ONBOARDING (Fase 7) e nomes de autor/funcionário (Fase 10, tabela de perfis).
 
 import { formatarQuando } from "@/lib/datas";
+import { calcularMeta, type MetaMes } from "@/lib/dinheiro/meta";
 import { type FaixaData, type Periodo } from "@/lib/periodo";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import {
@@ -106,16 +107,34 @@ async function mapaAutores(
   return mapa;
 }
 
+/** Mês corrente ("YYYY-MM", fuso SP). */
+function mesAtualYM(): string {
+  return dataLocal(new Date().toISOString()).slice(0, 7);
+}
+
+/** Mês anterior ("YYYY-MM", fuso SP). */
+function mesPassadoYM(): string {
+  const ym = mesAtualYM();
+  const a = Number(ym.slice(0, 4));
+  const m = Number(ym.slice(5, 7));
+  const pm = m === 1 ? 12 : m - 1;
+  const pa = m === 1 ? a - 1 : a;
+  return `${pa}-${String(pm).padStart(2, "0")}`;
+}
+
 function noPeriodo(iso: string, periodo: Periodo, faixa?: FaixaData): boolean {
   if (periodo === "personalizado") {
     if (!faixa?.de || !faixa?.ate) return false;
     const d = dataLocal(iso);
     return d >= faixa.de && d <= faixa.ate;
   }
-  const dias = diasDesde(iso);
-  if (periodo === "hoje") return dias === 0;
-  if (periodo === "ontem") return dias === 1;
-  return dias <= 6; // 7 dias
+  if (periodo === "hoje") return diasDesde(iso) === 0;
+  if (periodo === "ontem") return diasDesde(iso) === 1;
+  // Mês corrente / mês passado: compara o "YYYY-MM" da data.
+  const ym = dataLocal(iso).slice(0, 7);
+  if (periodo === "este_mes") return ym === mesAtualYM();
+  if (periodo === "mes_passado") return ym === mesPassadoYM();
+  return false;
 }
 
 // ----- Listagens simples -----
@@ -372,8 +391,78 @@ export async function lerResumoPainel(
   };
 }
 
+export interface MetaMesView extends MetaMes {
+  /** Nome do mês de referência (ex.: "novembro"), para o rótulo do bloco. */
+  mesRotulo: string;
+  /** true quando o mês de referência é o corrente. */
+  ehMesCorrente: boolean;
+}
+
+/** Início (inclusivo) e fim (exclusivo) de um mês, em ISO com fuso SP. */
+function limitesMesRef(ano: number, mes: number): { inicio: string; fim: string } {
+  const inicio = `${ano}-${String(mes).padStart(2, "0")}-01T00:00:00-03:00`;
+  const pm = mes === 12 ? 1 : mes + 1;
+  const pa = mes === 12 ? ano + 1 : ano;
+  const fim = `${pa}-${String(pm).padStart(2, "0")}-01T00:00:00-03:00`;
+  return { inicio, fim };
+}
+
+/**
+ * Meta do mês (PLAN-3 Fase 5): contas fixas do mês vs. lucro acumulado no mês
+ * (OS entregues). SEGUE o filtro do Painel: "mês passado" olha o mês anterior,
+ * "personalizado" olha o mês da data inicial; os demais, o mês corrente. As
+ * contas fixas são as mesmas pra qualquer mês. Só patrão (lê custos).
+ */
+export async function lerMetaMes(
+  periodo: Periodo,
+  faixa?: FaixaData,
+): Promise<MetaMesView> {
+  const sb = await criarClienteServidor();
+
+  const ymAtual = mesAtualYM();
+  const aAtual = Number(ymAtual.slice(0, 4));
+  const mAtual = Number(ymAtual.slice(5, 7));
+  let ano = aAtual;
+  let mes = mAtual;
+  if (periodo === "mes_passado") {
+    mes = mAtual === 1 ? 12 : mAtual - 1;
+    ano = mAtual === 1 ? aAtual - 1 : aAtual;
+  } else if (periodo === "personalizado" && faixa?.de) {
+    ano = Number(faixa.de.slice(0, 4));
+    mes = Number(faixa.de.slice(5, 7));
+  }
+
+  const { inicio, fim } = limitesMesRef(ano, mes);
+  const [{ data: custos }, { data: oss }] = await Promise.all([
+    sb.from("custos_fixos").select("valor"),
+    sb
+      .from("ordens_servico")
+      .select("total, custo_total, taxa")
+      .eq("status", "entregue")
+      .gte("criado_em", inicio)
+      .lt("criado_em", fim),
+  ]);
+  const custosFixosCentavos = (custos ?? []).reduce((s, c) => s + c.valor, 0);
+  const lucroMesCentavos = (oss ?? []).reduce(
+    (s, o) => s + (o.total - o.custo_total - o.taxa),
+    0,
+  );
+
+  const mesRotulo = new Intl.DateTimeFormat("pt-BR", { month: "long" }).format(
+    new Date(ano, mes - 1, 15),
+  );
+  return {
+    ...calcularMeta(custosFixosCentavos, lucroMesCentavos),
+    mesRotulo,
+    ehMesCorrente: ano === aAtual && mes === mAtual,
+  };
+}
+
 export interface PontoLucro {
+  /** Rótulo completo pro tooltip (ex.: "Hoje", "Ontem", "seg, 01/12"). */
   rotulo: string;
+  /** Rótulo do eixo X; "\n" separa dia do mês e dia da semana ("01\nseg"). */
+  eixo: string;
   lucroCentavos: number;
 }
 
@@ -390,10 +479,34 @@ export async function listarLucroPorDia(): Promise<PontoLucro[]> {
     if (d < 0 || d > 6) continue;
     porDia.set(d, (porDia.get(d) ?? 0) + o.total - o.custo_total - o.taxa);
   }
-  return [6, 5, 4, 3, 2, 1, 0].map((d) => ({
-    rotulo: d === 0 ? "Hoje" : `${d}d`,
-    lucroCentavos: porDia.get(d) ?? 0,
-  }));
+
+  const fmtDia = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+  });
+  const fmtMes = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    month: "2-digit",
+  });
+  const fmtSemana = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    weekday: "short",
+  });
+
+  return [6, 5, 4, 3, 2, 1, 0].map((d) => {
+    const lucroCentavos = porDia.get(d) ?? 0;
+    if (d === 0) return { rotulo: "Hoje", eixo: "Hoje", lucroCentavos };
+    if (d === 1) return { rotulo: "Ontem", eixo: "Ontem", lucroCentavos };
+    const dt = new Date(Date.now() - d * 86_400_000);
+    const dia = fmtDia.format(dt);
+    const mes = fmtMes.format(dt);
+    const semana = fmtSemana.format(dt).replace(".", "");
+    return {
+      rotulo: `${semana}, ${dia}/${mes}`,
+      eixo: `${dia}\n${semana}`,
+      lucroCentavos,
+    };
+  });
 }
 
 export interface ItemRanking {

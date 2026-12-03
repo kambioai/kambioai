@@ -3,10 +3,12 @@ import { Package, TriangleAlert } from "lucide-react";
 import { BuscaPlaca } from "@/components/busca-placa";
 import { FiltrosPeriodo } from "@/components/filtros-periodo";
 import { GraficoLucro } from "@/components/grafico-lucro";
+import { BlocoMeta } from "@/components/painel/bloco-meta";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import {
+  lerMetaMes,
   lerResumoPainel,
   listarAlertas,
   listarLucroPorDia,
@@ -32,10 +34,11 @@ export default async function Painel({
     ? { de: sp.de as string, ate: sp.ate as string }
     : undefined;
 
-  const [resumo, lucroDia, alertas] = await Promise.all([
+  const [resumo, lucroDia, alertas, meta] = await Promise.all([
     lerResumoPainel(periodo, faixa),
     listarLucroPorDia(),
     listarAlertas(),
+    lerMetaMes(periodo, faixa),
   ]);
 
   return (
@@ -57,13 +60,15 @@ export default async function Painel({
         <ValorReais centavos={resumo.lucroCentavos} tamanho="painel" />
       </Cartao>
 
+      <BlocoMeta meta={meta} />
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Numero rotulo="Entrou" centavos={resumo.faturamentoCentavos} />
         <Numero rotulo="Custos" centavos={resumo.custosCentavos} />
         <Numero rotulo="Taxas" centavos={resumo.taxasCentavos} />
-        <Cartao>
+        <Cartao className="overflow-hidden">
           <CartaoTitulo>OS pagas</CartaoTitulo>
-          <p className="font-grotesk text-titulo font-bold text-principal">
+          <p className="truncate font-grotesk text-[clamp(1rem,4.8vw,1.5rem)] font-bold leading-tight text-principal">
             {resumo.numeroOS}
           </p>
         </Cartao>
@@ -108,12 +113,13 @@ export default async function Painel({
 
 function Numero({ rotulo, centavos }: { rotulo: string; centavos: number }) {
   return (
-    <Cartao>
+    <Cartao className="overflow-hidden">
       <CartaoTitulo>{rotulo}</CartaoTitulo>
+      {/* Tamanho responsivo (clamp) + truncate: números grandes (6-7+ dígitos)
+          encolhem e nunca passam da borda do card. */}
       <ValorReais
         centavos={centavos}
-        tamanho="titulo"
-        className="text-principal"
+        className="block truncate font-grotesk text-[clamp(1rem,4.8vw,1.5rem)] font-bold leading-tight text-principal"
       />
     </Cartao>
   );
