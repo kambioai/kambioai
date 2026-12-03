@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-// Esquema FIXO da resposta da IA (CLAUDE.md §6). O Gemini devolve JSON nesse
-// formato (nunca texto livre); o servidor valida com Zod antes de usar.
+// Esquema FIXO da resposta da IA (CLAUDE.md §6). O LLM (Groq/gpt-oss) devolve
+// JSON nesse formato (Structured Outputs); o servidor valida com Zod antes de usar.
 // A IA só interpreta a fala — quem calcula dinheiro é o servidor.
 
 export const intencoes = [

@@ -71,11 +71,38 @@ type Modo =
   | "salvo";
 
 const LIMITE_SEGUNDOS = 60;
+// Abaixo disso o áudio é silêncio/mic mudo: nem vale mandar pro Whisper.
+const TAMANHO_MINIMO_AUDIO = 1200;
 
 function mmss(seg: number): string {
   const m = Math.floor(seg / 60);
   const s = seg % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/** Mic só funciona em contexto seguro (https/localhost). No celular via IP da
+ * rede (http) o `mediaDevices` nem existe → melhor avisar do que "não entendi". */
+function micDisponivel(): boolean {
+  if (typeof navigator === "undefined") return false;
+  if (typeof window !== "undefined" && window.isSecureContext === false)
+    return false;
+  return Boolean(navigator.mediaDevices?.getUserMedia);
+}
+
+/** Escolhe um formato que ESTE navegador grava de verdade (iOS = mp4, resto =
+ * webm/opus). Sem isso, alguns navegadores geram áudio vazio. */
+function escolherMime(): string | undefined {
+  if (typeof MediaRecorder === "undefined") return undefined;
+  const candidatos = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg",
+  ];
+  for (const c of candidatos) {
+    if (MediaRecorder.isTypeSupported?.(c)) return c;
+  }
+  return undefined;
 }
 
 /**
@@ -119,6 +146,15 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
   async function iniciarGravacao() {
     setErro(null);
     canceladoRef.current = false;
+    // Contexto inseguro (http no celular) → mic não existe/fica mudo. Avisa
+    // claro e já abre o campo de digitar, em vez de falhar como "não entendi".
+    if (!micDisponivel()) {
+      setErro(
+        "O microfone só funciona em conexão segura (https) ou pelo app instalado. Você pode digitar abaixo.",
+      );
+      setDigitando(true);
+      return;
+    }
     try {
       // Deixa o processamento padrão LIGADO (echo/noise/auto-gain): o auto-gain
       // garante volume suficiente pro Whisper não "ouvir" silêncio e alucinar.
@@ -132,7 +168,8 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
           channelCount: 1,
         },
       });
-      const mr = new MediaRecorder(stream);
+      const mime = escolherMime();
+      const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
       pedacosRef.current = [];
       mr.ondataavailable = (e) => {
         if (e.data.size > 0) pedacosRef.current.push(e.data);
@@ -145,7 +182,6 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
           canceladoRef.current = false;
           return;
         }
-        setModo("processando");
         // Envia o áudio NATIVO do MediaRecorder (webm no desktop, mp4 no iOS).
         // O Whisper do Groq aceita esses formatos direto. NÃO converter pra WAV:
         // o OfflineAudioContext a 16 kHz produzia SILÊNCIO em alguns celulares
@@ -154,6 +190,14 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
         const audio = new Blob(pedacosRef.current, {
           type: mr.mimeType || "audio/webm",
         });
+        // Áudio minúsculo = silêncio/mic mudo: avisa direto, sem gastar Whisper
+        // (que alucinaria uma OS falsa a partir do silêncio).
+        if (audio.size < TAMANHO_MINIMO_AUDIO) {
+          setErro("Não ouvi nada. Fale de novo, mais perto do microfone.");
+          setModo("inicio");
+          return;
+        }
+        setModo("processando");
         await enviar({ audio });
       };
       gravadorRef.current = mr;

@@ -18,7 +18,9 @@ const TEMPO_STT_MS = 25_000;
 
 // Esquema JSON travado (Structured Outputs). Espelha o Zod de ./schema.
 // strict:true exige todas as props em "required" e additionalProperties:false.
-const JSON_SCHEMA = {
+// Exportado para o teste de regressão garantir que ele não volte a exigir a
+// transcrição (o eco que truncava o JSON) e fique em sincronia com o Zod.
+export const JSON_SCHEMA = {
   name: "resposta_os",
   strict: true,
   schema: {
@@ -26,7 +28,6 @@ const JSON_SCHEMA = {
     additionalProperties: false,
     required: [
       "intencao",
-      "transcricao",
       "veiculo",
       "cliente",
       "itens",
@@ -38,7 +39,10 @@ const JSON_SCHEMA = {
     ],
     properties: {
       intencao: { type: "string", enum: [...intencoes] },
-      transcricao: { type: "string" },
+      // A transcrição NÃO entra no schema de saída: o servidor usa o texto real
+      // do Whisper (mais fiel) e sobrescreve. Fazer a IA ecoar a frase inteira
+      // gastava o orçamento de atenção (reasoning low) e, em frase longa, podia
+      // truncar o JSON → "não entendi". Sem isso, ela foca em extrair placa+itens.
       veiculo: {
         type: ["object", "null"],
         additionalProperties: false,
@@ -112,7 +116,9 @@ export interface UsoIa {
 
 export type ResultadoIa =
   | { ok: true; dados: RespostaIa; uso: UsoIa }
-  | { ok: false; erro: string };
+  // `mostrarAoUsuario`: erro seguro pra exibir direto (ex.: "Não ouvi nada").
+  // Sem isso, a rota mostra a mensagem genérica "Não entendi".
+  | { ok: false; erro: string; mostrarAoUsuario?: boolean };
 
 function chave(): string {
   const k = process.env.GROQ_API_KEY;
@@ -182,6 +188,9 @@ async function interpretarTextoLLM(
       temperature: 0,
       // Extração objetiva: pouco "raciocínio" basta e mantém a latência baixa.
       reasoning_effort: "low",
+      // Teto de saída: o JSON extraído é curto (sem a transcrição). Evita
+      // resposta gigante travando, sem risco de truncar o JSON normal.
+      max_completion_tokens: 1200,
       response_format: { type: "json_schema", json_schema: JSON_SCHEMA },
       messages: [
         { role: "system", content: prompt },
@@ -259,10 +268,18 @@ export async function interpretarAudio(params: {
     texto = await transcreverComRetry(params.audioBase64, params.mimeType);
   } catch (e) {
     console.error("[ia] transcrição falhou:", e);
-    return { ok: false, erro: "Não consegui ouvir o áudio. Tente de novo." };
+    return {
+      ok: false,
+      erro: "Não consegui ouvir o áudio. Tente de novo.",
+      mostrarAoUsuario: true,
+    };
   }
   if (texto.replace(/[^\p{L}\p{N}]/gu, "").length < 2) {
-    return { ok: false, erro: "Não ouvi nada. Fale de novo." };
+    return {
+      ok: false,
+      erro: "Não ouvi nada. Fale de novo.",
+      mostrarAoUsuario: true,
+    };
   }
   return interpretarComRetry(texto, params.prompt);
 }
