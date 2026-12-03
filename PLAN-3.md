@@ -121,8 +121,8 @@ Itens que alteram modelo de dados, stack ou identidade visual. O CLAUDE.md é at
 
 # BLOCO 6 — PDF
 
-## Fase 7 — PDF de OS/Orçamento + logo da oficina (melhoria #5)
-- **Branch**: `f3-07-pdf-orcamento`
+## Fase 7 — PDF de OS/Orçamento + logo da oficina (melhoria #5) ✅
+- **Branch**: `f3-07-pdf-orcamento` (+ ajustes `f3-07b-pdf-ajustes`)
 - **Itens**:
   - **Logo**: botão **ao lado do "Prefiro digitar"** (mesmo tamanho) pra subir um **PNG**; a logo fica **salva por oficina** (Supabase Storage, RLS por `empresa_id`), com **trocar/excluir**. Se já tem logo, mostra a miniatura.
   - **Botão "Gerar PDF"**: depois de confirmar a transcrição, o cartão passa a ter **Cadastrar agora · Corrigir · Gerar PDF**.
@@ -131,6 +131,10 @@ Itens que alteram modelo de dados, stack ou identidade visual. O CLAUDE.md é at
 - **Onde**: `src/app/api/pdf/` (nova rota), `src/components/tela-falar.tsx` (botões), `src/components/cartao-confirmacao/*`, upload de logo + `empresas.logo_path` (migração + bucket), `tests/` garantindo que o PDF **não** inclui custo/taxa. CLAUDE.md §2/§5/§15 (nota sobre PDF ≠ nota fiscal).
 - **Depende de**: Fases 1 e 6 (dados da OS/veículo completos).
 - **Pronto quando**: a oficina sobe/troca/exclui a logo; "Gerar PDF" baixa um orçamento/OS com a logo e só os valores de venda; teste prova que custo/taxa nunca aparecem.
+- **Feito** (migração **0021** — coluna `empresas.logo_path` + bucket público `logos`):
+  - Logo por oficina no Storage (upload/trocar/excluir via `api/logo` com service role atrás de checagem de membro); botão ao lado do "Prefiro digitar".
+  - "Gerar PDF" no cartão da voz + PDF gerado no servidor (`@react-pdf/renderer`), só valores de venda; testes (`comprovante.test.ts`, `pdf.test.ts`) provam que custo/taxa/lucro nunca saem.
+  - **Ajustes 7b**: (a) corrigido o bug do "Gerar PDF" — o @react-pdf não carregava a fonte padrão (Helvetica/`unitsPerEm`), resolvido registrando as fontes da marca (Inter + Space Grotesk, embutidas em `src/lib/pdf/fontes/`, traçadas via `outputFileTracingIncludes`); (b) logo só do patrão (funcionário não vê o botão e a rota barra — 403 —, mas a logo ainda sai no PDF que ele gera); (c) botão **PDF** em cada cartão do Pátio (os 2 perfis), abaixo da tag de status, via caminho `{ osId }` no `api/pdf` (patrão lê a OS completa, funcionário pelas views sem dinheiro).
 
 ---
 
@@ -144,7 +148,7 @@ Itens que alteram modelo de dados, stack ou identidade visual. O CLAUDE.md é at
 | 4 ✅ | `f3-04-editar-os` | Abrir/editar OS e orçamento nos 2 perfis (editor da voz) + migração 0019 | #3.1 | ✨ melhoria |
 | 5 ✅ | `f3-05-painel-meta` (+ ajustes) | Painel: meta do mês + filtros/cards/gráfico/sino | #1 | ✨ melhoria |
 | 6 ✅ | `f3-06-voz-veiculo` (+ km no detalhe) | Voz reconhece marca/modelo/ano/km + migração 0020 | #4 | ✨ melhoria |
-| 7 | `f3-07-pdf-orcamento` | PDF de OS/orçamento + logo (Storage) | #5 | ✨ melhoria |
+| 7 ✅ | `f3-07-pdf-orcamento` (+ ajustes 7b) | PDF de OS/orçamento + logo (Storage) + botão no Pátio + fontes da marca + migração 0021 | #5 | ✨ melhoria |
 
 ---
 

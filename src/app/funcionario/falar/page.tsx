@@ -1,8 +1,12 @@
 import { TelaFalar } from "@/components/tela-falar";
 
+// O funcionário não gerencia a logo (CLAUDE.md §11) — por isso `logoUrl={null}`
+// e `podeEditarLogo` fica desligado. A logo que o patrão subiu continua saindo
+// no PDF que o funcionário gera (o /api/pdf lê a logo da empresa).
 export default function FalarFuncionario() {
   return (
     <TelaFalar
+      logoUrl={null}
       exemplos={[
         {
           tipo: "OS",

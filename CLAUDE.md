@@ -126,7 +126,7 @@ Regras gerais:
 
 | Tabela | O que guarda | Campos principais |
 | --- | --- | --- |
-| `empresas` | Cada oficina assinante | `nome`, `segmento`, `cidade`, `plano`, `status_assinatura`, `stripe_customer_id` |
+| `empresas` | Cada oficina assinante | `nome`, `segmento`, `cidade`, `plano`, `status_assinatura`, `stripe_customer_id`, `logo_path` |
 | `membros` | Quem acessa cada empresa | `usuario_id`, `empresa_id`, `papel` (`patrao`\|`funcionario`), `ativo` |
 | `clientes` | Clientes da oficina | `nome`, `telefone`, `empresa_id` |
 | `veiculos` | Veículos dos clientes | `placa` (única por empresa), `marca`, `modelo`, `ano`, `cor`, `km`, `cliente_id`, `empresa_id` |
@@ -447,6 +447,8 @@ d:\KAMBIOAI\
 **Decisões já batidas (não reabrir sem pedir):**
 - **IA de voz**: **Groq** (PLAN-2 Fase 8) — **Whisper-large-v3** transcreve (fala→texto) e **`openai/gpt-oss-120b`** interpreta (texto→JSON, modo JSON). *Trocamos o Gemini porque, para contas novas, ele ficava sobrecarregado e **pendurava a conexão** → "não entendi". O Groq respondeu rápido nos testes, Whisper é ótimo em pt-BR/placa, e é barato (free tier generoso).* API HTTP OpenAI-compatível (`api.groq.com/openai/v1`), via `fetch`, sem SDK. Modelos por env (`GROQ_MODELO`, `GROQ_MODELO_STT`). O `@google/genai` ficou sem uso (pode remover depois). Para digitação, pula a transcrição e vai direto no LLM. *(Nota: OpenAI gpt-4o-transcribe/gpt-4o-mini chegou a ser testado, mas o dono preferiu o Groq.)*
 - **Despesas**: a feature de despesas foi **removida** (PLAN-2 Fase 6, M2.3). "Contas do mês" (`custos_fixos`) é o único lugar de custos; não há lançamento de despesa por voz nem por tela.
+
+- **PDF de orçamento/OS (PLAN-3 Fase 7):** comprovante visual gerado **no servidor** (`@react-pdf/renderer`, grátis) com SÓ valores de venda — **nunca** custo/taxa/lucro (o helper `montarComprovante` nem os recebe; o funcionário também gera, com preços de venda). Botão "Gerar PDF" no cartão da voz. NÃO é nota fiscal (sem SEFAZ) — por isso não cai no "fora do MVP". Logo da oficina no **Supabase Storage** (bucket público `logos`, `empresas.logo_path`), upload/exclusão via `api/logo` (service role atrás de checagem de membro) — a escrita no Storage não depende de RLS de objeto.
 
 **Fora do MVP (não construir agora):** comissão por funcionário · app nas lojas · consulta de modelo pela placa · nota fiscal · leitura de extrato bancário/maquininha · multi-unidade por empresa · link de avaliação no Google · uso offline.
 

@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Car, ListFilter } from "lucide-react";
+import { Car, FileText, ListFilter, Loader2 } from "lucide-react";
 
-import { Cartao } from "@/components/ui/cartao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { classeStatus, rotuloStatus } from "@/lib/rotulos";
 import { cn } from "@/lib/utils";
@@ -215,8 +214,11 @@ function BotaoAba({
 }
 
 function CartaoPatio({ item }: { item: ItemPatio }) {
-  const corpo = (
-    <>
+  // "Stretched link" (PLAN-3 Fase 7b): o cartão todo navega pro detalhe, mas o
+  // botão "Gerar PDF" fica POR CIMA (z-10) do link que cobre o cartão — assim o
+  // botão não fica aninhado num <a> (HTML inválido) nem dispara a navegação.
+  return (
+    <div className="relative space-y-2 rounded-2xl border border-linha bg-superficie p-4 transition-colors hover:border-principal focus-within:ring-2 focus-within:ring-principal">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate font-medium text-texto">
@@ -228,14 +230,19 @@ function CartaoPatio({ item }: { item: ItemPatio }) {
             </p>
           ) : null}
         </div>
-        <span
-          className={cn(
-            "shrink-0 rounded-full px-3 py-1 text-legenda font-medium",
-            classeStatus[item.status],
-          )}
-        >
-          {rotuloStatus[item.status]}
-        </span>
+        {/* Tag de status e, abaixo dela, o botão de PDF — no canto superior
+            direito. `relative z-10` deixa o botão clicável acima do link. */}
+        <div className="relative z-10 flex shrink-0 flex-col items-end gap-2">
+          <span
+            className={cn(
+              "rounded-full px-3 py-1 text-legenda font-medium",
+              classeStatus[item.status],
+            )}
+          >
+            {rotuloStatus[item.status]}
+          </span>
+          <BotaoPdfOS osId={item.id} placa={item.placa} />
+        </div>
       </div>
       <p className="text-corpo text-texto">
         {item.itens.join(" · ") || "Sem itens"}
@@ -245,18 +252,72 @@ function CartaoPatio({ item }: { item: ItemPatio }) {
           Criada em {item.criadoEm}
         </p>
       ) : null}
-    </>
-  );
 
-  if (item.href) {
-    return (
-      <Link
-        href={item.href}
-        className="block space-y-2 rounded-2xl border border-linha bg-superficie p-4 outline-none transition-colors hover:border-principal focus-visible:ring-2 focus-visible:ring-principal"
-      >
-        {corpo}
-      </Link>
-    );
+      {item.href ? (
+        <Link
+          href={item.href}
+          aria-label={`Abrir ${item.placa}`}
+          className="absolute inset-0 z-0 rounded-2xl outline-none"
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Gera o PDF (orçamento/OS) de uma OS já salva (PLAN-3 Fase 7b). Chama
+ * /api/pdf com { osId } — o servidor reconstrói e recalcula SÓ com valores de
+ * venda; o funcionário lê a OS pelas views sem dinheiro. A logo da oficina sai
+ * no PDF mesmo quando quem gera é o funcionário.
+ */
+function BotaoPdfOS({ osId, placa }: { osId: string; placa: string }) {
+  const [gerando, setGerando] = useState(false);
+  const [erro, setErro] = useState(false);
+
+  async function gerar() {
+    setGerando(true);
+    setErro(false);
+    try {
+      const res = await fetch("/api/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ osId }),
+      });
+      if (!res.ok) {
+        setErro(true);
+        setGerando(false);
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${placa || "comprovante"}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setGerando(false);
+    } catch {
+      setErro(true);
+      setGerando(false);
+    }
   }
-  return <Cartao className="space-y-2">{corpo}</Cartao>;
+
+  return (
+    <button
+      type="button"
+      onClick={gerar}
+      disabled={gerando}
+      aria-label={`Gerar PDF de ${placa}`}
+      className="inline-flex items-center gap-1.5 rounded-full border border-linha bg-superficie px-3 py-1 text-legenda font-medium text-principal outline-none transition-colors hover:border-principal hover:bg-principal/5 focus-visible:ring-2 focus-visible:ring-principal disabled:opacity-60"
+    >
+      {gerando ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+      ) : (
+        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+      )}
+      {erro ? "Repetir" : gerando ? "Gerando…" : "PDF"}
+    </button>
+  );
 }

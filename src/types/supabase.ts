@@ -432,6 +432,7 @@ export type Database = {
           criado_em: string
           id: string
           inadimplente_desde: string | null
+          logo_path: string | null
           nome: string
           onboarding_completo: boolean
           plano: Database["public"]["Enums"]["plano"]
@@ -446,6 +447,7 @@ export type Database = {
           criado_em?: string
           id?: string
           inadimplente_desde?: string | null
+          logo_path?: string | null
           nome: string
           onboarding_completo?: boolean
           plano?: Database["public"]["Enums"]["plano"]
@@ -460,6 +462,7 @@ export type Database = {
           criado_em?: string
           id?: string
           inadimplente_desde?: string | null
+          logo_path?: string | null
           nome?: string
           onboarding_completo?: boolean
           plano?: Database["public"]["Enums"]["plano"]

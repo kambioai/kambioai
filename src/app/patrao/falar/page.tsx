@@ -1,8 +1,12 @@
 import { TelaFalar } from "@/components/tela-falar";
+import { lerLogoUrl } from "@/lib/dados";
 
-export default function FalarPatrao() {
+export default async function FalarPatrao() {
+  const logoUrl = await lerLogoUrl();
   return (
     <TelaFalar
+      logoUrl={logoUrl}
+      podeEditarLogo
       exemplos={[
         {
           tipo: "OS",
