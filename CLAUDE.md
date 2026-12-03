@@ -129,7 +129,7 @@ Regras gerais:
 | `empresas` | Cada oficina assinante | `nome`, `segmento`, `cidade`, `plano`, `status_assinatura`, `stripe_customer_id` |
 | `membros` | Quem acessa cada empresa | `usuario_id`, `empresa_id`, `papel` (`patrao`\|`funcionario`), `ativo` |
 | `clientes` | Clientes da oficina | `nome`, `telefone`, `empresa_id` |
-| `veiculos` | Veículos dos clientes | `placa` (única por empresa), `modelo`, `ano`, `cor`, `km`, `cliente_id`, `empresa_id` |
+| `veiculos` | Veículos dos clientes | `placa` (única por empresa), `marca`, `modelo`, `ano`, `cor`, `km`, `cliente_id`, `empresa_id` |
 | `catalogo_itens` | Produtos e serviços | `nome`, `tipo` (`produto`\|`servico`), `custo`, `preco`, `estoque`, `estoque_minimo`, `sinonimos` (array), `dias_para_retorno`, `empresa_id` |
 | `ordens_servico` | Cada OS | `veiculo_id`, `cliente_id`, `status`, `total`, `custo_total`, `taxa`, `forma_pagamento`, `parcelas`, `autor_id`, `origem` (`voz`\|`manual`), `transcricao`, `empresa_id` |
 | `os_itens` | Itens de cada OS | `os_id`, `item_id` (null se avulso), `descricao`, `quantidade`, `preco`, `custo` |
@@ -211,7 +211,7 @@ type Intencao =
 {
   "intencao": "os_paga",
   "transcricao": "Gol placa ABC1D23, troquei pastilha e fiz alinhamento...",
-  "veiculo": { "placa": "ABC1D23", "modelo": "Gol", "confianca": 0.92 },
+  "veiculo": { "placa": "ABC1D23", "modelo": "Gol", "marca": "VW", "ano": 2015, "km": 45000, "confianca": 0.92 },
   "cliente": null,
   "itens": [
     { "item_id": "pastilha-freio", "quantidade": 1, "custo_avulso": 80 },

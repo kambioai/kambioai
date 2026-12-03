@@ -59,6 +59,9 @@ export function ModalCorrigir({
 }) {
   const [placa, setPlaca] = useState(intent.placa ?? "");
   const [modelo, setModelo] = useState(intent.modelo ?? "");
+  const [marca, setMarca] = useState(intent.marca ?? "");
+  const [ano, setAno] = useState(intent.ano != null ? String(intent.ano) : "");
+  const [km, setKm] = useState(intent.km != null ? String(intent.km) : "");
   const [cliente, setCliente] = useState(intent.clienteNome ?? "");
   const [forma, setForma] = useState<FormaPagamento | "">(intent.forma ?? "");
   const [parcelas, setParcelas] = useState(intent.parcelas);
@@ -117,10 +120,17 @@ export function ModalCorrigir({
   }
 
   function aplicar() {
+    const soDigitos = (s: string) => {
+      const n = Number(s.replace(/\D/g, ""));
+      return s.trim() && Number.isFinite(n) && n > 0 ? n : null;
+    };
     const novo: IntentOS = {
       ...intent,
       placa: placa.trim() ? placa.trim().toUpperCase() : null,
       modelo: modelo.trim() || null,
+      marca: marca.trim() || null,
+      ano: soDigitos(ano),
+      km: soDigitos(km),
       clienteNome: cliente.trim() || null,
       forma: forma === "" ? null : forma,
       parcelas: forma === "credito" ? Math.max(1, parcelas) : 1,
@@ -191,16 +201,51 @@ export function ModalCorrigir({
             </label>
             <label className="space-y-1">
               <span className="block text-legenda font-medium text-texto">
+                Marca
+              </span>
+              <input
+                value={marca}
+                onChange={(e) => setMarca(e.target.value)}
+                placeholder="Honda"
+                className={entrada}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-legenda font-medium text-texto">
                 Modelo
               </span>
               <input
                 value={modelo}
                 onChange={(e) => setModelo(e.target.value)}
-                placeholder="Honda CG"
+                placeholder="CG 160"
                 className={entrada}
               />
             </label>
             <label className="space-y-1">
+              <span className="block text-legenda font-medium text-texto">
+                Ano
+              </span>
+              <input
+                value={ano}
+                onChange={(e) => setAno(e.target.value)}
+                inputMode="numeric"
+                placeholder="2015"
+                className={entrada}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-legenda font-medium text-texto">
+                Km
+              </span>
+              <input
+                value={km}
+                onChange={(e) => setKm(e.target.value)}
+                inputMode="numeric"
+                placeholder="45000"
+                className={entrada}
+              />
+            </label>
+            <label className="col-span-2 space-y-1">
               <span className="block text-legenda font-medium text-texto">
                 Cliente
               </span>

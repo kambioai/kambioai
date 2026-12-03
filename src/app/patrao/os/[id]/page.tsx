@@ -10,12 +10,6 @@ import { buscarIntentOrdem, buscarOrdem, listarCatalogo } from "@/lib/dados";
 import { classeStatus, rotuloPagamento, rotuloStatus } from "@/lib/rotulos";
 import { cn } from "@/lib/utils";
 
-function diasLabel(dias: number): string {
-  if (dias === 0) return "Hoje";
-  if (dias === 1) return "Ontem";
-  return `Há ${dias} dias`;
-}
-
 export default async function OrdemDetalhe({
   params,
 }: {
@@ -52,7 +46,8 @@ export default async function OrdemDetalhe({
                 {os.placa === "—" ? "Venda de balcão" : os.placa}
               </h1>
               <p className="text-corpo text-texto-secundario">
-                {os.modelo || "Sem veículo"} · {diasLabel(os.diasAtras)}
+                {os.modelo || "Sem veículo"}
+                {os.km != null ? ` · ${os.km.toLocaleString("pt-BR")} km` : ""}
               </p>
             </div>
             <span

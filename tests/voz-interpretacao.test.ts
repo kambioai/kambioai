@@ -199,4 +199,67 @@ describe("schema de saída da IA (Structured Outputs)", () => {
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.dados.transcricao).toBe("");
   });
+
+  it("o veículo no schema de saída inclui marca/ano/km (Fase 6)", () => {
+    const props = Object.keys(JSON_SCHEMA.schema.properties.veiculo.properties);
+    expect(props).toContain("marca");
+    expect(props).toContain("ano");
+    expect(props).toContain("km");
+  });
+});
+
+describe("veículo: marca, modelo, ano, km (PLAN-3 Fase 6)", () => {
+  it("intentDaResposta leva marca/modelo/ano/km pro intent", () => {
+    const intent = intentDaResposta(
+      respostaIaSchema.parse({
+        intencao: "os_abrir",
+        veiculo: {
+          placa: "ABC1D23",
+          modelo: "CG 160",
+          marca: "Honda",
+          ano: 2015,
+          km: 45000,
+          confianca: null,
+        },
+      }),
+    );
+    expect(intent.marca).toBe("Honda");
+    expect(intent.modelo).toBe("CG 160");
+    expect(intent.ano).toBe(2015);
+    expect(intent.km).toBe(45000);
+  });
+
+  it("processar leva marca/ano/km pro cartão (placa em maiúsculas)", () => {
+    const intent = intentDaResposta(
+      respostaIaSchema.parse({
+        intencao: "os_abrir",
+        veiculo: {
+          placa: "abc1d23",
+          modelo: "CG 160",
+          marca: "Honda",
+          ano: 2015,
+          km: 45000,
+          confianca: null,
+        },
+      }),
+    );
+    const { cartao } = processar(contexto("patrao"), intent);
+    expect(cartao.placa).toBe("ABC1D23");
+    expect(cartao.marca).toBe("Honda");
+    expect(cartao.ano).toBe(2015);
+    expect(cartao.km).toBe(45000);
+  });
+
+  it("marca/ano/km são null quando não ditos", () => {
+    const r = validarRespostaIa({
+      intencao: "os_abrir",
+      veiculo: { placa: "ABC1D23", confianca: null },
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.dados.veiculo?.marca).toBeNull();
+      expect(r.dados.veiculo?.ano).toBeNull();
+      expect(r.dados.veiculo?.km).toBeNull();
+    }
+  });
 });

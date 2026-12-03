@@ -13,6 +13,9 @@ import { cn } from "@/lib/utils";
 export interface DadosConfirmacao {
   placa: string;
   modelo: string;
+  marca: string | null;
+  ano: number | null;
+  km: number | null;
   cliente: string | null;
   pagamento: string;
   itens: {
@@ -55,6 +58,16 @@ export function CartaoConfirmacao({
     dados.totalCentavos - dados.custoCentavos - dados.taxaCentavos;
   const prejuizo = lucroCentavos < 0;
 
+  // Linha do veículo: marca+modelo · ano · km · cliente (só o que tem).
+  const linhaVeiculo = [
+    [dados.marca, dados.modelo].filter(Boolean).join(" ").trim(),
+    dados.ano ? String(dados.ano) : "",
+    dados.km != null ? `${dados.km.toLocaleString("pt-BR")} km` : "",
+    dados.cliente ?? "",
+  ]
+    .filter((p) => p !== "")
+    .join(" · ");
+
   return (
     <div className="space-y-4 rounded-2xl border border-linha bg-superficie p-5">
       <div className="flex items-start justify-between gap-3">
@@ -62,10 +75,9 @@ export function CartaoConfirmacao({
           <p className="font-grotesk text-titulo font-bold text-principal">
             {dados.placa}
           </p>
-          <p className="text-corpo text-texto-secundario">
-            {dados.modelo}
-            {dados.cliente ? ` · ${dados.cliente}` : ""}
-          </p>
+          {linhaVeiculo ? (
+            <p className="text-corpo text-texto-secundario">{linhaVeiculo}</p>
+          ) : null}
         </div>
         <span className="rounded-full bg-fundo px-3 py-1 text-legenda font-medium text-principal">
           {dados.pagamento}

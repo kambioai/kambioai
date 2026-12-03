@@ -176,7 +176,7 @@ export async function listarVeiculos(): Promise<VeiculoMock[]> {
 // Seleção padrão de uma OS com veículo e itens (para montar OrdemMock).
 const SELECT_OS =
   "id, status, total, custo_total, taxa, forma_pagamento, criado_em, autor_id, " +
-  "veiculos(placa, modelo), os_itens(descricao, quantidade, preco, catalogo_itens(tipo))";
+  "veiculos(placa, modelo, km), os_itens(descricao, quantidade, preco, catalogo_itens(tipo))";
 
 interface LinhaOS {
   id: string;
@@ -187,7 +187,7 @@ interface LinhaOS {
   forma_pagamento: FormaPagamento | null;
   criado_em: string;
   autor_id: string | null;
-  veiculos: { placa: string; modelo: string | null } | null;
+  veiculos: { placa: string; modelo: string | null; km: number | null } | null;
   os_itens: {
     descricao: string;
     quantidade: number;
@@ -207,6 +207,7 @@ function paraOrdem(o: LinhaOS, autores: Map<string, string>): OrdemMock {
     id: o.id,
     placa: o.veiculos?.placa ?? "—",
     modelo: o.veiculos?.modelo ?? "",
+    km: o.veiculos?.km ?? null,
     status: o.status,
     totalCentavos: o.total,
     custoCentavos: o.custo_total,
@@ -893,6 +894,9 @@ interface LinhaIntent {
   veiculos: {
     placa: string;
     modelo: string | null;
+    marca: string | null;
+    ano: number | null;
+    km: number | null;
     clientes: { nome: string } | null;
   } | null;
   os_itens: {
@@ -912,7 +916,7 @@ export async function buscarIntentOrdem(
     .from("ordens_servico")
     .select(
       "id, status, forma_pagamento, parcelas, total, transcricao, " +
-        "veiculos(placa, modelo, clientes(nome)), " +
+        "veiculos(placa, modelo, marca, ano, km, clientes(nome)), " +
         "os_itens(item_id, descricao, quantidade, preco, custo)",
     )
     .eq("id", id)
@@ -934,6 +938,9 @@ export async function buscarIntentOrdem(
     intent: {
       placa: linha.veiculos?.placa ?? null,
       modelo: linha.veiculos?.modelo ?? null,
+      marca: linha.veiculos?.marca ?? null,
+      ano: linha.veiculos?.ano ?? null,
+      km: linha.veiculos?.km ?? null,
       clienteNome: linha.veiculos?.clientes?.nome ?? null,
       itens,
       forma: linha.forma_pagamento,
@@ -1120,6 +1127,7 @@ export interface OrdemFuncionarioDetalhe {
   id: string;
   placa: string;
   modelo: string;
+  km: number | null;
   status: StatusOS;
   autor: string;
   criadoEmRotulo: string;
@@ -1146,14 +1154,16 @@ export async function buscarOrdemFuncionario(
 
   let placa = "—";
   let modelo = "";
+  let km: number | null = null;
   if (os.veiculo_id) {
     const { data: v } = await sb
       .from("veiculos")
-      .select("placa, modelo")
+      .select("placa, modelo, km")
       .eq("id", os.veiculo_id)
       .maybeSingle();
     placa = v?.placa ?? "—";
     modelo = v?.modelo ?? "";
+    km = v?.km ?? null;
   }
 
   const [{ data: itensData }, autores] = await Promise.all([
@@ -1173,6 +1183,7 @@ export async function buscarOrdemFuncionario(
     id: os.id ?? id,
     placa,
     modelo,
+    km,
     status: os.status ?? "orcamento",
     autor: os.autor_id ? (autores.get(os.autor_id) ?? "—") : "—",
     criadoEmRotulo: os.criado_em ? dataRotulo(os.criado_em) : "",
@@ -1199,14 +1210,20 @@ export async function buscarIntentOrdemFuncionario(
 
   let placa: string | null = null;
   let modelo: string | null = null;
+  let marca: string | null = null;
+  let ano: number | null = null;
+  let km: number | null = null;
   if (os.veiculo_id) {
     const { data: v } = await sb
       .from("veiculos")
-      .select("placa, modelo")
+      .select("placa, modelo, marca, ano, km")
       .eq("id", os.veiculo_id)
       .maybeSingle();
     placa = v?.placa ?? null;
     modelo = v?.modelo ?? null;
+    marca = v?.marca ?? null;
+    ano = v?.ano ?? null;
+    km = v?.km ?? null;
   }
 
   const { data: itensData } = await sb
@@ -1225,6 +1242,9 @@ export async function buscarIntentOrdemFuncionario(
     intent: {
       placa,
       modelo,
+      marca,
+      ano,
+      km,
       clienteNome: null,
       itens,
       forma: os.forma_pagamento,

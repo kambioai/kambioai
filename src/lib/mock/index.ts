@@ -167,6 +167,8 @@ export interface OrdemMock {
   diasAtras: number;
   /** Data de criação formatada (DD/MM/AAAA) para a tag "Criada em". */
   criadoEmRotulo?: string;
+  /** Quilometragem do veículo (null se não cadastrada). */
+  km?: number | null;
 }
 
 export const ordensMock: OrdemMock[] = [

@@ -52,7 +52,7 @@ export default async function OrdemDetalheFuncionario({
               </h1>
               <p className="text-corpo text-texto-secundario">
                 {os.modelo || "Sem veículo"}
-                {os.criadoEmRotulo ? ` · Criada em ${os.criadoEmRotulo}` : ""}
+                {os.km != null ? ` · ${os.km.toLocaleString("pt-BR")} km` : ""}
               </p>
               {os.autor ? (
                 <p className="text-legenda text-texto-secundario">

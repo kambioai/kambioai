@@ -34,6 +34,9 @@ export interface ItemIntent {
 export const intentSchema = z.object({
   placa: z.string().nullable(),
   modelo: z.string().nullable(),
+  marca: z.string().nullable(),
+  ano: z.number().int().nullable(),
+  km: z.number().int().nullable(),
   clienteNome: z.string().nullable(),
   itens: z.array(
     z.object({
@@ -172,6 +175,9 @@ export function intentDaResposta(r: RespostaIa): IntentOS {
   return {
     placa: r.veiculo?.placa ?? null,
     modelo: r.veiculo?.modelo ?? null,
+    marca: r.veiculo?.marca ?? null,
+    ano: r.veiculo?.ano ?? null,
+    km: r.veiculo?.km ?? null,
     clienteNome: r.cliente?.nome ?? null,
     itens: [...itensCatalogo, ...itensFora],
     forma: r.pagamento?.forma ?? null,
@@ -190,6 +196,22 @@ export function intentDaResposta(r: RespostaIa): IntentOS {
   };
 }
 
+/** Campos do veículo DITOS (só os não-nulos) — não sobrescreve o cadastro com
+ *  null. Usado por confirmar e editar ao criar/atualizar o veículo. */
+export function dadosVeiculo(intent: IntentOS): {
+  modelo?: string;
+  marca?: string;
+  ano?: number;
+  km?: number;
+} {
+  const c: { modelo?: string; marca?: string; ano?: number; km?: number } = {};
+  if (intent.modelo?.trim()) c.modelo = intent.modelo.trim();
+  if (intent.marca?.trim()) c.marca = intent.marca.trim();
+  if (intent.ano != null) c.ano = intent.ano;
+  if (intent.km != null) c.km = intent.km;
+  return c;
+}
+
 export interface ItemResolvido {
   itemId: string | null;
   descricao: string;
@@ -201,6 +223,9 @@ export interface ItemResolvido {
 export interface CartaoVoz {
   placa: string | null;
   modelo: string | null;
+  marca: string | null;
+  ano: number | null;
+  km: number | null;
   cliente: string | null;
   pagamentoRotulo: string;
   itens: {
@@ -305,6 +330,9 @@ export function processar(
     cartao: {
       placa: intent.placa ? placaMaiuscula(intent.placa) : null,
       modelo: intent.modelo,
+      marca: intent.marca,
+      ano: intent.ano,
+      km: intent.km,
       cliente: intent.clienteNome,
       pagamentoRotulo,
       itens: resolvidos.map((r) => ({
