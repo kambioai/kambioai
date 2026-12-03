@@ -406,6 +406,7 @@ d:\KAMBIOAI\
 9. **Validação com Zod** em toda entrada de dados (forms e resposta da IA).
 10. **Datas sempre em `America/Sao_Paulo`.**
 11. Nomes de tabela/coluna em **português** (como no modelo de dados). Código em inglês onde for idiomático, mas domínio em português para casar com o banco.
+12. **Senha forte no cadastro (PLAN-3 Fase 2):** toda conta nova (patrão e funcionário) exige **8+ caracteres com 1 maiúscula, 1 número e 1 caractere especial**. Regra única em `src/lib/validacao/senha.ts` (`senhaForte`), reusada na checklist em tempo real do formulário e na validação de servidor. **Barreira de provedor:** a **política de senha do Supabase Auth** (ligada no painel: mín. 8 + minúsculas/maiúsculas/dígitos/símbolos) vale para **`signUp` (patrão) E `admin.createUser` (funcionário)** — inclusive nos testes, cujo usuário usa uma senha forte. **Barreira em código:** a rota `api/convite/aceitar` também valida com `senhaForte` (defesa em profundidade + erro em pt-BR, já que o Supabase responde em inglês).
 
 **Testes automáticos mínimos** (devem passar antes de publicar):
 - isolamento entre duas empresas;
