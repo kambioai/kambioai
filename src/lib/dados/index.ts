@@ -20,7 +20,14 @@ import {
   type VeiculoMock,
 } from "@/lib/mock";
 import type { StatusAssinatura } from "@/lib/stripe/acesso";
+import type { IntentOS } from "@/server/voz-core";
 import type { FormaPagamento, Segmento, StatusOS, TipoItem } from "@/types";
+
+/** OS existente no formato do editor (intent da voz) + rótulos dos itens. */
+export interface OrdemEditavel {
+  intent: IntentOS;
+  rotulos: string[];
+}
 
 // Período vive num módulo client-safe (src/lib/periodo) pra o filtro poder
 // importar sem puxar next/headers. Re-exporta aqui por compatibilidade.
@@ -763,6 +770,72 @@ export async function buscarOrdem(id: string): Promise<OrdemMock | null> {
   return paraOrdem(data as unknown as LinhaOS, autores);
 }
 
+/** A OS no formato editável (intent) para o modal — patrão (lê a base). */
+interface LinhaIntent {
+  status: StatusOS;
+  forma_pagamento: FormaPagamento | null;
+  parcelas: number | null;
+  total: number | null;
+  transcricao: string | null;
+  veiculos: {
+    placa: string;
+    modelo: string | null;
+    clientes: { nome: string } | null;
+  } | null;
+  os_itens: {
+    item_id: string | null;
+    descricao: string;
+    quantidade: number;
+    preco: number;
+    custo: number;
+  }[];
+}
+
+export async function buscarIntentOrdem(
+  id: string,
+): Promise<OrdemEditavel | null> {
+  const sb = await criarClienteServidor();
+  const { data } = await sb
+    .from("ordens_servico")
+    .select(
+      "id, status, forma_pagamento, parcelas, total, transcricao, " +
+        "veiculos(placa, modelo, clientes(nome)), " +
+        "os_itens(item_id, descricao, quantidade, preco, custo)",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (!data) return null;
+  const linha = data as unknown as LinhaIntent;
+
+  const itens = (linha.os_itens ?? []).map((it) => ({
+    itemId: it.item_id,
+    descricao: it.descricao,
+    quantidade: it.quantidade,
+    // Avulso (sem item do catálogo) guarda preço/custo próprios; do catálogo o
+    // servidor resolve pelo catálogo (null).
+    custoAvulsoReais: it.item_id ? null : it.custo / 100,
+    precoAvulsoReais: it.item_id ? null : it.preco / 100,
+  }));
+
+  return {
+    intent: {
+      placa: linha.veiculos?.placa ?? null,
+      modelo: linha.veiculos?.modelo ?? null,
+      clienteNome: linha.veiculos?.clientes?.nome ?? null,
+      itens,
+      forma: linha.forma_pagamento,
+      parcelas: linha.parcelas ?? 1,
+      // Total VAZIO na edição: recalcula pela soma dos itens (senão o total
+      // antigo sobrescreveria a conta ao adicionar/mudar item). O patrão pode
+      // digitar um total manual no modal se quiser. — PLAN-3 Fase 4.
+      totalFaladoReais: null,
+      status: linha.status,
+      transcricao: linha.transcricao ?? "",
+    },
+    rotulos: itens.map((i) => i.descricao),
+  };
+}
+
 // ===== Visões do FUNCIONÁRIO (sem dinheiro) =====
 //
 // O funcionário nunca lê custo, custo_total, taxa nem lucro (CLAUDE.md §4 e §11).
@@ -928,6 +1001,127 @@ export async function listarOrdensDoVeiculoFuncionario(
     .eq("veiculo_id", v.id)
     .order("criado_em", { ascending: false });
   return montarOrdensFuncionario(sb, (data ?? []) as LinhaOSFunc[]);
+}
+
+export interface OrdemFuncionarioDetalhe {
+  id: string;
+  placa: string;
+  modelo: string;
+  status: StatusOS;
+  autor: string;
+  criadoEmRotulo: string;
+  /** Se foi este funcionário que registrou (só aí ele pode editar). */
+  ehMinha: boolean;
+  itens: { nome: string; quantidade: number; precoCentavos: number }[];
+  totalCentavos: number;
+}
+
+/** Detalhe da OS para o funcionário (SEM custo/taxa/lucro — só venda). */
+export async function buscarOrdemFuncionario(
+  id: string,
+): Promise<OrdemFuncionarioDetalhe | null> {
+  const sb = await criarClienteServidor();
+  const [{ data: os }, { data: userData }] = await Promise.all([
+    sb
+      .from("vw_ordens_funcionario")
+      .select("id, status, veiculo_id, criado_em, autor_id")
+      .eq("id", id)
+      .maybeSingle(),
+    sb.auth.getUser(),
+  ]);
+  if (!os) return null;
+
+  let placa = "—";
+  let modelo = "";
+  if (os.veiculo_id) {
+    const { data: v } = await sb
+      .from("veiculos")
+      .select("placa, modelo")
+      .eq("id", os.veiculo_id)
+      .maybeSingle();
+    placa = v?.placa ?? "—";
+    modelo = v?.modelo ?? "";
+  }
+
+  const [{ data: itensData }, autores] = await Promise.all([
+    sb
+      .from("vw_os_itens_funcionario")
+      .select("descricao, quantidade, preco")
+      .eq("os_id", id),
+    mapaAutores(sb),
+  ]);
+  const itens = (itensData ?? []).map((it) => ({
+    nome: it.descricao ?? "",
+    quantidade: it.quantidade ?? 1,
+    precoCentavos: it.preco ?? 0,
+  }));
+
+  return {
+    id: os.id ?? id,
+    placa,
+    modelo,
+    status: os.status ?? "orcamento",
+    autor: os.autor_id ? (autores.get(os.autor_id) ?? "—") : "—",
+    criadoEmRotulo: os.criado_em ? dataRotulo(os.criado_em) : "",
+    ehMinha: Boolean(userData.user && os.autor_id === userData.user.id),
+    itens,
+    totalCentavos: itens.reduce(
+      (s, i) => s + i.precoCentavos * i.quantidade,
+      0,
+    ),
+  };
+}
+
+/** A OS no formato editável (intent) para o funcionário — via views, sem custo. */
+export async function buscarIntentOrdemFuncionario(
+  id: string,
+): Promise<OrdemEditavel | null> {
+  const sb = await criarClienteServidor();
+  const { data: os } = await sb
+    .from("vw_ordens_funcionario")
+    .select("id, status, forma_pagamento, parcelas, veiculo_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (!os) return null;
+
+  let placa: string | null = null;
+  let modelo: string | null = null;
+  if (os.veiculo_id) {
+    const { data: v } = await sb
+      .from("veiculos")
+      .select("placa, modelo")
+      .eq("id", os.veiculo_id)
+      .maybeSingle();
+    placa = v?.placa ?? null;
+    modelo = v?.modelo ?? null;
+  }
+
+  const { data: itensData } = await sb
+    .from("vw_os_itens_funcionario")
+    .select("item_id, descricao, quantidade")
+    .eq("os_id", id);
+  const itens = (itensData ?? []).map((it) => ({
+    itemId: it.item_id,
+    descricao: it.descricao ?? "",
+    quantidade: it.quantidade ?? 1,
+    custoAvulsoReais: null,
+    precoAvulsoReais: null,
+  }));
+
+  return {
+    intent: {
+      placa,
+      modelo,
+      clienteNome: null,
+      itens,
+      forma: os.forma_pagamento,
+      parcelas: os.parcelas ?? 1,
+      totalFaladoReais: null,
+      status: os.status ?? "orcamento",
+      transcricao: "",
+    },
+    rotulos: itens.map((i) => i.descricao),
+  };
 }
 
 export interface ContaFuncionario {
