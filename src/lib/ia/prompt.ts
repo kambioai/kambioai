@@ -1,5 +1,5 @@
-// Monta o contexto para o Gemini (CLAUDE.md §6): instruções fixas + catálogo da
-// empresa + placas/clientes recentes + data/hora + papel de quem fala.
+// Monta o contexto para o LLM (Groq/gpt-oss, CLAUDE.md §6): instruções fixas +
+// catálogo da empresa + placas/clientes recentes + data/hora + papel de quem fala.
 // A IA só INTERPRETA; o servidor calcula dinheiro, valida e grava.
 
 export interface ItemContexto {
@@ -50,7 +50,6 @@ ${listaVeiculos || "(nenhum)"}
 
 REGRAS:
 - "intencao": uma de os_paga, os_abrir, os_atualizar, compra_estoque, atualizar_custo, pergunta, lembrete.
-- "transcricao": a frase transcrita, em português.
 - "veiculo": { placa, modelo, confianca 0..1 } ou null. SEMPRE que a pessoa falar uma placa (ex.: "placa SSZ6G08", "na ABC1D23"), preencha "placa" com ela — MESMO que não esteja na lista de recentes e MESMO que esteja incompleta ou fora do padrão (ex.: "SSW 00"). Capture como foi dita, em MAIÚSCULAS; NÃO invente dígitos nem force o formato brasileiro — se ficou estranha, passe assim mesmo (o usuário corrige no cartão). Só use null se NENHUMA placa foi dita.
 - "cliente": { nome } ou null.
 - "itens": lista de { item_id (o id do catálogo), quantidade, custo_avulso (em REAIS, se a pessoa disse "comprei por X"; senão null) }. Case cada item falado ao item MAIS PRÓXIMO do catálogo por SIGNIFICADO, não por nome idêntico — ex.: "pastilha" → "Pastilha de freio…"; "filtro do ar"/"filtro de ar condicionado" → "Filtro de ar…"; "disco"/"disco de freio" → "Disco de freio…"; "óleo"/"troca de óleo" → o item de óleo. Na dúvida entre dois, escolha o mais provável para o que foi dito.
@@ -61,6 +60,7 @@ REGRAS:
 - "lembrete": quando a intenção for "lembrete" (ex.: "me lembra amanhã às 9 de ligar pro cliente da ABC1D23", "lembrete sexta de pedir óleo"), preencha { texto: o que lembrar, em português; quando: data e hora em HORA LOCAL de São Paulo no formato YYYY-MM-DDTHH:mm, resolvendo "amanhã/sexta/semana que vem" a partir da data atual acima }. Se a pessoa não disser a hora, use 09:00. Se não for lembrete, deixe "lembrete": null.
 - AUTOCORREÇÃO: se a pessoa se corrigir no meio da fala, use SEMPRE o valor CORRIGIDO (o último), descartando o anterior. Ex.: "errei, não é essa placa, é a ABC1D23" → placa ABC1D23; "na verdade foi no pix, não no crédito" → pix; "não, foram 2, não 1" → quantidade 2; "troquei o óleo, ã, não, foi o filtro" → filtro. Valem "errei", "na verdade", "não é X é Y", "me enganei", "ã não".
 - Frases LONGAS: capture TODOS os itens e dados ditos, do começo ao fim, sem resumir.
+- SEMPRE na MESMA resposta: extraia a placa (se foi dita) E todos os itens ditos. Nunca devolva só um dos dois — se a frase tem placa e itens, os dois têm que aparecer.
 - NÃO calcule totais nem lucro — isso é feito pelo servidor. Só extraia o que foi dito.
 - Valores sempre em REAIS (números), nunca com "R$".`;
 }

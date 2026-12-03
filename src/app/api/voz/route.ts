@@ -16,7 +16,7 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 // POST /api/voz — recebe áudio (FormData "audio") OU texto (FormData "texto"),
-// interpreta no Gemini, calcula no servidor e devolve o cartão de confirmação.
+// interpreta no Groq (Whisper + gpt-oss), calcula no servidor e devolve o cartão.
 export async function POST(req: Request) {
   const ctx = await carregarContexto();
   if (!ctx) {
@@ -53,11 +53,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ erro: "Envie áudio ou texto." }, { status: 400 });
   }
   if (!r.ok) {
-    // Registra o motivo real no log do servidor (Vercel) — o usuário vê só a
-    // mensagem amigável, mas aqui dá pra saber se foi áudio, JSON ou schema.
+    // Registra o motivo real no log do servidor (Vercel). Erros de ÁUDIO
+    // (silêncio, mic mudo) têm mensagem segura e específica — mostramos ela, em
+    // vez de mascarar tudo como "não entendi" (era o que confundia o
+    // funcionário no celular). Erros técnicos (JSON/schema) viram o genérico.
     console.error("[voz] IA falhou:", r.erro);
     return NextResponse.json(
-      { erro: "Não entendi. Tente de novo ou digite." },
+      {
+        erro: r.mostrarAoUsuario
+          ? r.erro
+          : "Não entendi. Tente de novo ou digite.",
+      },
       { status: 502 },
     );
   }
