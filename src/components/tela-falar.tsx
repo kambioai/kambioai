@@ -22,6 +22,7 @@ import {
   ModalCorrigirLembrete,
   type LembreteEdit,
 } from "@/components/cartao-confirmacao/modal-corrigir-lembrete";
+import { BotaoLogo } from "@/components/botao-logo/botao-logo";
 import { Button } from "@/components/ui/button";
 import { Esqueleto } from "@/components/ui/esqueleto";
 import type { IntentOS } from "@/server/voz-core";
@@ -113,7 +114,17 @@ function escolherMime(): string | undefined {
  * servidor interpreta (Gemini) e calcula → cartão de confirmação → grava a OS.
  * Tudo que funciona por voz também funciona digitando.
  */
-export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
+export function TelaFalar({
+  exemplos,
+  logoUrl,
+  podeEditarLogo = false,
+}: {
+  exemplos: ExemploFala[];
+  logoUrl: string | null;
+  /** Só o patrão pode subir/trocar a logo (CLAUDE.md §11). O funcionário não vê
+   * o botão — mas a logo que o patrão subiu ainda sai no PDF que ele gera. */
+  podeEditarLogo?: boolean;
+}) {
   const router = useRouter();
   const [modo, setModo] = useState<Modo>("inicio");
   const [erro, setErro] = useState<string | null>(null);
@@ -125,6 +136,7 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
   const [editando, setEditando] = useState(false);
   const [editandoLembrete, setEditandoLembrete] = useState(false);
   const [cadastrandoItem, setCadastrandoItem] = useState<number | null>(null);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
   const [segundos, setSegundos] = useState(0);
   const [msgSalvo, setMsgSalvo] = useState(
     "A OS foi salva e o estoque foi atualizado.",
@@ -350,6 +362,40 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
     }
   }
 
+  /** Gera o PDF do orçamento/OS a partir do cartão confirmado (M5 / Fase 7). */
+  async function gerarPdf() {
+    if (!cartao) return;
+    setGerandoPdf(true);
+    setErro(null);
+    try {
+      const res = await fetch("/api/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ intent: cartao.intent }),
+      });
+      if (!res.ok) {
+        setErro("Não consegui gerar o PDF. Tente de novo.");
+        setGerandoPdf(false);
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const nome =
+        cartao.pagamentoRotulo === "Orçamento" ? "orcamento.pdf" : "os.pdf";
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nome;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setGerandoPdf(false);
+    } catch {
+      setErro("Falha ao gerar o PDF.");
+      setGerandoPdf(false);
+    }
+  }
+
   async function confirmarLembrete() {
     if (!lembrete) return;
     setSalvando(true);
@@ -456,6 +502,8 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
           onCadastrarItem={
             cartao.mostrarDinheiro ? (i) => setCadastrandoItem(i) : undefined
           }
+          onGerarPdf={gerarPdf}
+          gerandoPdf={gerandoPdf}
           salvando={salvando}
         />
         <button
@@ -701,14 +749,17 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
           </Button>
         </div>
       ) : !ativo ? (
-        <button
-          type="button"
-          onClick={() => setDigitando(true)}
-          className="inline-flex items-center gap-2 text-corpo font-medium text-principal outline-none hover:underline focus-visible:underline"
-        >
-          <Keyboard className="h-5 w-5" aria-hidden="true" />
-          Prefiro digitar
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+          <button
+            type="button"
+            onClick={() => setDigitando(true)}
+            className="inline-flex items-center gap-2 text-corpo font-medium text-principal outline-none hover:underline focus-visible:underline"
+          >
+            <Keyboard className="h-5 w-5" aria-hidden="true" />
+            Prefiro digitar
+          </button>
+          {podeEditarLogo ? <BotaoLogo logoUrlInicial={logoUrl} /> : null}
+        </div>
       ) : null}
     </section>
   );

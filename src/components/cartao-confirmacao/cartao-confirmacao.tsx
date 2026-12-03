@@ -36,6 +36,8 @@ export function CartaoConfirmacao({
   onConfirmar,
   onCorrigir,
   onCadastrarItem,
+  onGerarPdf,
+  gerandoPdf = false,
   salvando = false,
 }: {
   dados: DadosConfirmacao;
@@ -46,6 +48,9 @@ export function CartaoConfirmacao({
   onCorrigir?: () => void;
   /** M4.7: abre o cadastro do item fora do catálogo (índice do item). */
   onCadastrarItem?: (index: number) => void;
+  /** Fase 7: gera o PDF do orçamento/OS (só valores de venda). */
+  onGerarPdf?: () => void;
+  gerandoPdf?: boolean;
   salvando?: boolean;
   /**
    * Campo onde o FUNCIONÁRIO informa quanto pagou numa peça que ele mesmo
@@ -174,7 +179,7 @@ export function CartaoConfirmacao({
           variant="principal"
           className="w-full sm:flex-1"
           onClick={onConfirmar}
-          disabled={salvando}
+          disabled={salvando || gerandoPdf}
         >
           {salvando ? "Salvando..." : "Cadastrar agora"}
         </Button>
@@ -182,10 +187,20 @@ export function CartaoConfirmacao({
           variant="secundario"
           className="w-full sm:flex-1"
           onClick={onCorrigir}
-          disabled={salvando}
+          disabled={salvando || gerandoPdf}
         >
           Corrigir
         </Button>
+        {onGerarPdf ? (
+          <Button
+            variant="secundario"
+            className="w-full sm:flex-1"
+            onClick={onGerarPdf}
+            disabled={salvando || gerandoPdf}
+          >
+            {gerandoPdf ? "Gerando..." : "Gerar PDF"}
+          </Button>
+        ) : null}
       </div>
     </div>
   );

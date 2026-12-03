@@ -356,6 +356,19 @@ export async function listarCatalogoModelo(): Promise<ItemCatalogoMock[]> {
   return catalogoMock;
 }
 
+/** URL pública da logo da oficina (null se não tem) — tela Falar e PDF. */
+export async function lerLogoUrl(): Promise<string | null> {
+  const sb = await criarClienteServidor();
+  const { data } = await sb
+    .from("empresas")
+    .select("logo_path")
+    .limit(1)
+    .maybeSingle();
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!data?.logo_path || !base) return null;
+  return `${base}/storage/v1/object/public/logos/${data.logo_path}`;
+}
+
 // ----- Painel -----
 export interface ResumoPainel {
   lucroCentavos: number;
