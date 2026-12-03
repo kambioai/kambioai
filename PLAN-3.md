@@ -81,8 +81,9 @@ Itens que alteram modelo de dados, stack ou identidade visual. O CLAUDE.md é at
 - **Onde**: `src/components/patio/abas-patio.tsx`, `src/app/patrao/patio/page.tsx`, `src/app/funcionario/patio/page.tsx`, `src/lib/dados/` (preencher `autor`, incluir `criado_em`), `src/lib/rotulos.ts` (cor por status). CLAUDE.md §9/§10.
 - **Pronto quando**: cada cartão mostra autor + "Criada em"; sem "últimos lançamentos"; tags coloridas pela regra; filtro por status funcionando — tudo em 360px.
 
-## Fase 4 — Abrir e editar qualquer OS/Orçamento nos dois perfis (melhoria #3.1)
+## Fase 4 — Abrir e editar qualquer OS/Orçamento nos dois perfis (melhoria #3.1) ✅
 - **Branch**: `f3-04-editar-os`
+- **Status**: ✅ Concluída (02/12/2026) — mesclada na `main`. Clicar numa OS/orçamento abre o detalhe (funcionário ganhou tela própria `/funcionario/os/[id]`, sem dinheiro); botão **Editar** reusa o modal da voz, agora com **adicionar item do catálogo**. Servidor recalcula tudo em `/api/os/editar` e grava via a RPC transacional **`atualizar_os`** (migração `0019` **aplicada em produção** via `supabase db push`): estorna estoque dos itens antigos → troca itens → baixa o novo → auditoria pelo trigger de UPDATE. Permissões em 3 camadas: funcionário só edita os próprios (rota + RPC checa autoria) e não em dia fechado (trigger `bloquear_dia_fechado`), nunca vê custo/lucro (views). **Bug corrigido na vistoria do dono:** o editor pré-preenchia o Total antigo e ele sobrescrevia a soma dos itens → agora abre vazio (recalcula pelos itens); editar OS entregue atualiza Painel/card ao vivo. **Voltar** do detalhe volta pro Pátio (era Painel). Vistoria verde (73 testes).
 - **Itens**:
   - **#3.1** — clicar numa OS/orçamento (patrão **e** funcionário) abre o **detalhe**; nele, um botão **Editar** abre **o mesmo modal de edição da seção Falar** (placa, quantidade, adicionar itens manualmente, pagamento). Vale pra **toda** OS/orçamento. O servidor **recalcula** total/custo/taxa/lucro (nunca confia na tela) e grava em transação com auditoria.
   - **Permissões (CLAUDE.md §11)**: funcionário edita **só os próprios** lançamentos e **até o fechamento**, **nunca** vê custo/lucro no detalhe nem no editor; patrão edita qualquer um. Checado no banco (RLS) **e** no servidor.
@@ -138,7 +139,7 @@ Itens que alteram modelo de dados, stack ou identidade visual. O CLAUDE.md é at
 | 1 ✅ | `f3-01-voz-estavel` | Voz para de quebrar (dois lados) + testes de regressão | #6 | 🐞 bug crítico |
 | 2 ✅ | `f3-02-senha-forte` | Senha forte no cadastro (patrão + funcionário) + olho | #2 | 🔒 segurança |
 | 3 ✅ | `f3-03-patio` | Pátio: autor, "criada em", cores, filtro, remover últimos | #3, #3.2, #3.3, #3.4, #3.5 | 🐞+✨ |
-| 4 | `f3-04-editar-os` | Abrir/editar OS e orçamento nos 2 perfis (editor da voz) | #3.1 | ✨ melhoria |
+| 4 ✅ | `f3-04-editar-os` | Abrir/editar OS e orçamento nos 2 perfis (editor da voz) + migração 0019 | #3.1 | ✨ melhoria |
 | 5 | `f3-05-painel-meta` | Painel: falta pra pagar o mês / começar a lucrar | #1 | ✨ melhoria |
 | 6 | `f3-06-voz-veiculo` | Voz reconhece marca/modelo/ano/km | #4 | ✨ melhoria |
 | 7 | `f3-07-pdf-orcamento` | PDF de OS/orçamento + logo (Storage) | #5 | ✨ melhoria |

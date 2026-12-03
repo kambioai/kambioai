@@ -15,6 +15,7 @@ export default async function PatioFuncionario() {
     itens: o.itens.map((i) => i.nome),
     autor: o.autor,
     criadoEm: o.criadoEmRotulo,
+    href: `/funcionario/os/${o.id}`,
   });
 
   const os = ordens.filter((o) => o.status !== "orcamento").map(paraItem);

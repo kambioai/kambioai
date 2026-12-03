@@ -1220,6 +1220,22 @@ export type Database = {
         }
         Returns: string
       }
+      atualizar_os: {
+        Args: {
+          p_os_id: string
+          p_empresa_id: string
+          p_veiculo_id: string
+          p_cliente_id: string
+          p_status: Database["public"]["Enums"]["status_os"]
+          p_total: number
+          p_custo_total: number
+          p_taxa: number
+          p_forma_pagamento: Database["public"]["Enums"]["forma_pagamento"]
+          p_parcelas: number
+          p_itens: Json
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       forma_pagamento: "pix" | "dinheiro" | "debito" | "credito"

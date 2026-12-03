@@ -1,14 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Trash2, X } from "lucide-react";
+import { Plus, Trash2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { rotuloPagamento } from "@/lib/rotulos";
 import type { IntentOS } from "@/server/voz-core";
-import type { FormaPagamento } from "@/types";
+import type { FormaPagamento, TipoItem } from "@/types";
 
 const FORMAS: FormaPagamento[] = ["dinheiro", "pix", "debito", "credito"];
+
+/** Item do catálogo para o seletor "adicionar item" (sem dinheiro). */
+export interface ItemCatalogoEdit {
+  id: string;
+  nome: string;
+  tipo: TipoItem;
+}
 
 interface ItemEdit {
   itemId: string | null;
@@ -29,6 +36,10 @@ export function ModalCorrigir({
   rotulos,
   mostrarDinheiro,
   ocupado = false,
+  catalogo,
+  erro,
+  textoAplicar = "Aplicar",
+  textoOcupado = "Recalculando...",
   onAplicar,
   onFechar,
 }: {
@@ -37,6 +48,12 @@ export function ModalCorrigir({
   rotulos: string[];
   mostrarDinheiro: boolean;
   ocupado?: boolean;
+  /** Catálogo para o seletor "adicionar item" (quando dá pra adicionar). */
+  catalogo?: ItemCatalogoEdit[];
+  /** Erro vindo do servidor (ex.: dia fechado), mostrado dentro do modal. */
+  erro?: string | null;
+  textoAplicar?: string;
+  textoOcupado?: string;
   onAplicar: (novo: IntentOS) => void;
   onFechar: () => void;
 }) {
@@ -58,6 +75,7 @@ export function ModalCorrigir({
       rotulo: rotulos[i] || it.descricao || "Item",
     })),
   );
+  const [novoItem, setNovoItem] = useState("");
 
   useEffect(() => {
     function aoTeclar(e: KeyboardEvent) {
@@ -79,6 +97,23 @@ export function ModalCorrigir({
 
   function remover(i: number) {
     setItens((prev) => prev.filter((_, idx) => idx !== i));
+  }
+
+  function adicionar() {
+    const cat = catalogo?.find((c) => c.id === novoItem);
+    if (!cat) return;
+    setItens((prev) => [
+      ...prev,
+      {
+        itemId: cat.id,
+        descricao: cat.nome,
+        quantidade: 1,
+        custoAvulsoReais: null,
+        precoAvulsoReais: null,
+        rotulo: cat.nome,
+      },
+    ]);
+    setNovoItem("");
   }
 
   function aplicar() {
@@ -135,6 +170,12 @@ export function ModalCorrigir({
         </div>
 
         <div className="space-y-4 overflow-y-auto px-5 py-4">
+          {erro ? (
+            <p className="rounded-xl bg-erro-fundo px-3 py-2 text-legenda text-erro">
+              {erro}
+            </p>
+          ) : null}
+
           {/* Veículo */}
           <div className="grid grid-cols-2 gap-2">
             <label className="col-span-2 space-y-1">
@@ -224,6 +265,35 @@ export function ModalCorrigir({
                 ))}
               </ul>
             )}
+
+            {/* Adicionar item do catálogo (edição manual) */}
+            {catalogo && catalogo.length > 0 ? (
+              <div className="flex gap-2">
+                <select
+                  value={novoItem}
+                  onChange={(e) => setNovoItem(e.target.value)}
+                  aria-label="Escolher item do catálogo"
+                  className={`${entrada} flex-1`}
+                >
+                  <option value="">Adicionar item…</option>
+                  {catalogo.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  variant="secundario"
+                  size="sm"
+                  onClick={adicionar}
+                  disabled={novoItem === ""}
+                  aria-label="Adicionar item"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Adicionar
+                </Button>
+              </div>
+            ) : null}
           </div>
 
           {/* Pagamento */}
@@ -298,7 +368,7 @@ export function ModalCorrigir({
             onClick={aplicar}
             disabled={ocupado}
           >
-            {ocupado ? "Recalculando..." : "Aplicar"}
+            {ocupado ? textoOcupado : textoAplicar}
           </Button>
         </div>
       </div>

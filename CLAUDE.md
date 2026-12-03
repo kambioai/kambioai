@@ -328,6 +328,8 @@ O funcionário **lança e consulta**; só o patrão **vê dinheiro e muda regras
 
 A tabela completa está no PRD §"Permissões por perfil". **Toda permissão é checada no banco (RLS/views) E no servidor.**
 
+**Editar OS/orçamento (PLAN-3 Fase 4):** clicar numa OS (os dois perfis) abre o detalhe; o botão **Editar** abre o mesmo modal da voz (placa, quantidade, pagamento, **adicionar item do catálogo**). O servidor **recalcula** total/custo/taxa/lucro e grava via a função transacional **`atualizar_os`** (estorna estoque dos itens antigos → troca itens → baixa o novo → auditoria pelo trigger). Funcionário edita **só os próprios** lançamentos e **não em dia fechado** — barrado na rota `api/os/editar` **e** no banco (checagem de autoria na RPC + trigger `bloquear_dia_fechado`); e nunca vê custo/lucro (detalhe e editor via views).
+
 ---
 
 ## 12. Estrutura de pastas

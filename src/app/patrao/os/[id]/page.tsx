@@ -2,10 +2,11 @@ import Link from "next/link";
 import { ArrowLeft, FileX } from "lucide-react";
 
 import { AcoesOS } from "@/components/os/acoes-os";
+import { BotaoEditarOS } from "@/components/os/botao-editar-os";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
-import { buscarOrdem } from "@/lib/dados";
+import { buscarIntentOrdem, buscarOrdem, listarCatalogo } from "@/lib/dados";
 import { classeStatus, rotuloPagamento, rotuloStatus } from "@/lib/rotulos";
 import { cn } from "@/lib/utils";
 
@@ -21,12 +22,16 @@ export default async function OrdemDetalhe({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const os = await buscarOrdem(id);
+  const [os, editavel, catalogo] = await Promise.all([
+    buscarOrdem(id),
+    buscarIntentOrdem(id),
+    listarCatalogo(),
+  ]);
 
   return (
     <section className="space-y-5">
       <Link
-        href="/patrao/painel"
+        href="/patrao/patio"
         className="inline-flex items-center gap-1 text-legenda text-texto-secundario outline-none hover:text-principal focus-visible:text-principal"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -115,6 +120,20 @@ export default async function OrdemDetalhe({
               </Linha>
             </dl>
           </Cartao>
+
+          {editavel ? (
+            <BotaoEditarOS
+              osId={os.id}
+              intent={editavel.intent}
+              rotulos={editavel.rotulos}
+              mostrarDinheiro
+              catalogo={catalogo.map((c) => ({
+                id: c.id,
+                nome: c.nome,
+                tipo: c.tipo,
+              }))}
+            />
+          ) : null}
 
           <AcoesOS osId={os.id} status={os.status} />
         </>

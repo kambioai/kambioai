@@ -1,0 +1,123 @@
+import Link from "next/link";
+import { ArrowLeft, FileX } from "lucide-react";
+
+import { BotaoEditarOS } from "@/components/os/botao-editar-os";
+import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
+import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
+import { ValorReais } from "@/components/valor-reais/valor-reais";
+import {
+  buscarIntentOrdemFuncionario,
+  buscarOrdemFuncionario,
+  listarCatalogoFuncionario,
+} from "@/lib/dados";
+import { classeStatus, rotuloStatus } from "@/lib/rotulos";
+import { cn } from "@/lib/utils";
+
+// Detalhe da OS do funcionário (PLAN-3 Fase 4): SEM custo/taxa/lucro — só venda.
+// Pode editar, mas só o que ELE registrou (o servidor e o banco também barram).
+export default async function OrdemDetalheFuncionario({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const [os, editavel, catalogo] = await Promise.all([
+    buscarOrdemFuncionario(id),
+    buscarIntentOrdemFuncionario(id),
+    listarCatalogoFuncionario(),
+  ]);
+
+  return (
+    <section className="space-y-5">
+      <Link
+        href="/funcionario/patio"
+        className="inline-flex items-center gap-1 text-legenda text-texto-secundario outline-none hover:text-principal focus-visible:text-principal"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        Voltar
+      </Link>
+
+      {!os ? (
+        <EstadoVazio
+          titulo="OS não encontrada"
+          mensagem="Essa ordem de serviço não existe ou foi removida."
+          icone={FileX}
+        />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="font-grotesk text-titulo font-bold text-principal">
+                {os.placa === "—" ? "Venda de balcão" : os.placa}
+              </h1>
+              <p className="text-corpo text-texto-secundario">
+                {os.modelo || "Sem veículo"}
+                {os.criadoEmRotulo ? ` · Criada em ${os.criadoEmRotulo}` : ""}
+              </p>
+              {os.autor ? (
+                <p className="text-legenda text-texto-secundario">
+                  Registrado por {os.autor}
+                </p>
+              ) : null}
+            </div>
+            <span
+              className={cn(
+                "rounded-full px-3 py-1 text-legenda font-medium",
+                classeStatus[os.status],
+              )}
+            >
+              {rotuloStatus[os.status]}
+            </span>
+          </div>
+
+          <Cartao>
+            <CartaoTitulo>Itens</CartaoTitulo>
+            <ul className="mt-1 divide-y divide-linha">
+              {os.itens.map((it, i) => (
+                <li
+                  key={`${it.nome}-${i}`}
+                  className="flex items-center justify-between gap-3 py-2.5"
+                >
+                  <span className="text-corpo text-texto">
+                    {it.quantidade > 1 ? `${it.quantidade}× ` : ""}
+                    {it.nome}
+                  </span>
+                  <ValorReais
+                    centavos={it.precoCentavos * it.quantidade}
+                    className="text-texto"
+                  />
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 flex items-center justify-between border-t border-linha pt-3">
+              <span className="text-corpo font-medium text-texto">Total</span>
+              <ValorReais
+                centavos={os.totalCentavos}
+                tamanho="titulo"
+                className="text-principal"
+              />
+            </div>
+          </Cartao>
+
+          {os.ehMinha && editavel ? (
+            <BotaoEditarOS
+              osId={os.id}
+              intent={editavel.intent}
+              rotulos={editavel.rotulos}
+              mostrarDinheiro={false}
+              catalogo={catalogo.map((c) => ({
+                id: c.id,
+                nome: c.nome,
+                tipo: c.tipo,
+              }))}
+            />
+          ) : (
+            <p className="rounded-xl bg-fundo px-3 py-2 text-legenda text-texto-secundario">
+              Só quem registrou pode editar esta OS.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
