@@ -1,11 +1,11 @@
 import { BuscaPlaca } from "@/components/busca-placa";
 import { AbasPatio, type ItemPatio } from "@/components/patio/abas-patio";
-import { listarOrdensAbertasFuncionario } from "@/lib/dados";
+import { listarOrdensPatioFuncionario } from "@/lib/dados";
 
 // Área do funcionário: NUNCA mostra custo, lucro ou financeiro (CLAUDE.md §11).
-// Os dados já chegam sem valores (listarOrdensAbertasFuncionario).
+// Os dados já chegam sem valores (listarOrdensPatioFuncionario).
 export default async function PatioFuncionario() {
-  const ordens = await listarOrdensAbertasFuncionario();
+  const ordens = await listarOrdensPatioFuncionario();
 
   const paraItem = (o: (typeof ordens)[number]): ItemPatio => ({
     id: o.id,
@@ -14,6 +14,7 @@ export default async function PatioFuncionario() {
     status: o.status,
     itens: o.itens.map((i) => i.nome),
     autor: o.autor,
+    criadoEm: o.criadoEmRotulo,
   });
 
   const os = ordens.filter((o) => o.status !== "orcamento").map(paraItem);

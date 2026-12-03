@@ -10,6 +10,20 @@ export const rotuloStatus: Record<StatusOS, string> = {
   cancelado: "Cancelado",
 };
 
+/**
+ * Cor da tag por status (PLAN-3 Fase 3 / #3.4): `entregue` verde, `cancelado`
+ * vermelho (cor de ESTADO, não de marca — CLAUDE.md §9), demais cinza. Usado no
+ * Pátio e no detalhe da OS.
+ */
+export const classeStatus: Record<StatusOS, string> = {
+  orcamento: "bg-fundo text-principal",
+  em_servico: "bg-fundo text-principal",
+  aguardando_peca: "bg-fundo text-principal",
+  pronto: "bg-fundo text-principal",
+  entregue: "bg-confirmado/10 text-confirmado",
+  cancelado: "bg-erro-fundo text-erro",
+};
+
 export const rotuloPagamento: Record<FormaPagamento, string> = {
   pix: "Pix",
   dinheiro: "Dinheiro",

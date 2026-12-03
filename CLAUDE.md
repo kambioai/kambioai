@@ -285,6 +285,7 @@ erro          #B42318 sobre #FEF3F2
 - **Botão Falar**: círculo laranja 64px, ícone de microfone branco, centro da navegação.
 - **Cartões**: brancos, cantos 16px, borda `#E2E6EC`, sem sombra pesada. Cartão de lucro é marinho com texto branco.
 - **Logo**: quadrado marinho arredondado, "K" branco Space Grotesk, ponto laranja no canto.
+- **Tag de status da OS (PLAN-3 Fase 3):** `entregue` = **verde** (`confirmado`), `cancelado` = **vermelho** (`erro`), demais = cinza. O vermelho aqui é **cor de estado**, não de marca — a regra "vermelho nunca é cor de marca" continua valendo. Helper único: `classeStatus` em `src/lib/rotulos.ts` (Pátio + detalhe da OS).
 
 ---
 
@@ -298,7 +299,7 @@ erro          #B42318 sobre #FEF3F2
 | Funcionário | Pátio · **Falar** (centro) · Estoque | No topo direito: **sino** de avisos · ícone de conta → tela Conta |
 | Admin (computador) | Visão geral · Empresas · Planos · Uso da IA · Suporte · Comunicados | — |
 
-O **Pátio** (patrão e funcionário) tem duas abas: **OS** e **Orçamento** — a IA roteia pelo status ao registrar. Funções do patrão sem botão próprio: **alertas** dentro do Painel; **Fechamento** no topo abriga "Contas do mês" e o "Editar custos"; histórico por busca de placa no topo do Painel/Pátio; lembretes/perguntas pelo botão Falar. O **sino** mostra os comunicados que o admin envia à oficina.
+O **Pátio** (patrão e funcionário) tem duas abas: **OS** e **Orçamento** — a IA roteia pelo status ao registrar. Cada cartão mostra **"Registrado por {funcionário}"** e **"Criada em {data}"**; a aba OS tem um **filtro por status** (em andamento = padrão · em serviço · aguardando peça · pronto · entregue · cancelada). Não há mais bloco "últimos lançamentos" (PLAN-3 Fase 3). Funções do patrão sem botão próprio: **alertas** dentro do Painel; **Fechamento** no topo abriga "Contas do mês" e o "Editar custos"; histórico por busca de placa no topo do Painel/Pátio; lembretes/perguntas pelo botão Falar. O **sino** mostra os comunicados que o admin envia à oficina.
 
 **Regras de UX (valem para toda tela):**
 
