@@ -6,11 +6,13 @@ export default function FalarFuncionario() {
       exemplos={[
         {
           tipo: "OS",
-          frase: "Yamaha placa XYZ9K88, troquei o óleo e a vela",
+          frase:
+            "Yamaha Fazer placa XYZ9K88, ano 2019, 30 mil km, troquei o óleo e a vela",
         },
         {
           tipo: "Orçamento",
-          frase: "Orçamento pra Honda placa ABC1D23: troca de kit relação",
+          frase:
+            "Orçamento: Honda placa ABC1D23, ano 2018, troca de kit relação",
         },
         {
           tipo: "Lembrete",

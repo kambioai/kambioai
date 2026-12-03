@@ -957,6 +957,7 @@ export type Database = {
           empresa_id: string
           id: string
           km: number | null
+          marca: string | null
           modelo: string | null
           placa: string
         }
@@ -969,6 +970,7 @@ export type Database = {
           empresa_id: string
           id?: string
           km?: number | null
+          marca?: string | null
           modelo?: string | null
           placa: string
         }
@@ -981,6 +983,7 @@ export type Database = {
           empresa_id?: string
           id?: string
           km?: number | null
+          marca?: string | null
           modelo?: string | null
           placa?: string
         }

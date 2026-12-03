@@ -107,8 +107,9 @@ Itens que alteram modelo de dados, stack ou identidade visual. O CLAUDE.md é at
 
 # BLOCO 5 — Voz (nova habilidade)
 
-## Fase 6 — Voz: marca, modelo, ano e quilometragem falados (melhoria #4)
-- **Branch**: `f3-06-voz-veiculo`
+## Fase 6 — Voz: marca, modelo, ano e quilometragem falados (melhoria #4) ✅
+- **Branch**: `f3-06-voz-veiculo` (+ `f3-06b-detalhe-km`)
+- **Status**: ✅ Concluída (03/12/2026) — mesclada na `main`. A IA de voz extrai **marca/modelo/ano/km** ("45 mil"→45000); `veiculo` no schema Zod + Structured Outputs + prompt. Cartão de confirmação mostra a linha do veículo (marca/modelo·ano·km·cliente); editor (Corrigir) ganhou campos **Marca/Ano/Km** (voz e edição de OS). Grava no veículo ao criar **e atualiza** o já cadastrado (ex.: km nova). Migração **`0020` (coluna `marca`) aplicada em produção**. Exemplos das 2 telas Falar atualizados. +4 testes de regressão. **Ajuste do dono (6b):** no detalhe da OS (os 2 perfis), abaixo da placa a data (hoje/ontem) virou o **KM** do veículo (quando cadastrado). Vistoria verde (82 testes).
 - **Itens**:
   - **#4** — a IA passa a reconhecer e levar pro cartão de conferência: **placa, marca, modelo, ano, quilometragem** ("Placa X, marca Y, modelo Z, ano W, X mil km, fiz isso e aquilo"). Sem pagamento → **orçamento**; com pagamento → **OS**. O usuário confere/corrige no cartão antes de salvar.
   - **Atualizar os exemplos** da tela Falar e o texto de "o que uma OS/orçamento deve ter" (CLAUDE.md §6 e os 3 exemplos da Fase 8).
@@ -142,7 +143,7 @@ Itens que alteram modelo de dados, stack ou identidade visual. O CLAUDE.md é at
 | 3 ✅ | `f3-03-patio` | Pátio: autor, "criada em", cores, filtro, remover últimos | #3, #3.2, #3.3, #3.4, #3.5 | 🐞+✨ |
 | 4 ✅ | `f3-04-editar-os` | Abrir/editar OS e orçamento nos 2 perfis (editor da voz) + migração 0019 | #3.1 | ✨ melhoria |
 | 5 ✅ | `f3-05-painel-meta` (+ ajustes) | Painel: meta do mês + filtros/cards/gráfico/sino | #1 | ✨ melhoria |
-| 6 | `f3-06-voz-veiculo` | Voz reconhece marca/modelo/ano/km | #4 | ✨ melhoria |
+| 6 ✅ | `f3-06-voz-veiculo` (+ km no detalhe) | Voz reconhece marca/modelo/ano/km + migração 0020 | #4 | ✨ melhoria |
 | 7 | `f3-07-pdf-orcamento` | PDF de OS/orçamento + logo (Storage) | #5 | ✨ melhoria |
 
 ---

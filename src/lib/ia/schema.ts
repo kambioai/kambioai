@@ -28,6 +28,10 @@ const veiculo = z
   .object({
     placa: z.string(),
     modelo: z.string().nullable().default(null),
+    marca: z.string().nullable().default(null),
+    ano: z.number().int().nullable().default(null),
+    // quilometragem em km (inteiro). A IA resolve "45 mil" → 45000.
+    km: z.number().int().nonnegative().nullable().default(null),
     // A IA pode mandar null quando não estima confiança; usa 0.5 como neutro.
     confianca: z
       .number()

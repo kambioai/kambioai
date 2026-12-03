@@ -46,10 +46,13 @@ export const JSON_SCHEMA = {
       veiculo: {
         type: ["object", "null"],
         additionalProperties: false,
-        required: ["placa", "modelo", "confianca"],
+        required: ["placa", "modelo", "marca", "ano", "km", "confianca"],
         properties: {
           placa: { type: "string" },
           modelo: { type: ["string", "null"] },
+          marca: { type: ["string", "null"] },
+          ano: { type: ["integer", "null"] },
+          km: { type: ["integer", "null"] },
           confianca: { type: ["number", "null"] },
         },
       },

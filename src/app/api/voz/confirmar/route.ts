@@ -4,7 +4,12 @@ import { garantirEscrita } from "@/lib/permissoes";
 import { notificarOsPaga } from "@/server/notificacoes";
 import { placaMaiuscula } from "@/lib/placa";
 import { criarClienteServidor } from "@/lib/supabase/server";
-import { carregarContexto, intentSchema, processar } from "@/server/voz-core";
+import {
+  carregarContexto,
+  dadosVeiculo,
+  intentSchema,
+  processar,
+} from "@/server/voz-core";
 
 // POST /api/voz/confirmar — grava a OS (re-calcula no servidor, nunca confia nos
 // valores do cliente) via a função transacional registrar_os.
@@ -37,6 +42,8 @@ export async function POST(req: Request) {
   let clienteId: string | null = null;
   if (intent.placa && intent.placa.trim()) {
     const placa = placaMaiuscula(intent.placa);
+    // Dados do veículo falados (só os que vieram): não sobrescreve com null.
+    const camposVeiculo = dadosVeiculo(intent);
     const { data: existente } = await sb
       .from("veiculos")
       .select("id")
@@ -45,6 +52,10 @@ export async function POST(req: Request) {
       .maybeSingle();
     if (existente) {
       veiculoId = existente.id;
+      // Atualiza marca/modelo/ano/km do veículo já cadastrado (ex.: km nova).
+      if (Object.keys(camposVeiculo).length > 0) {
+        await sb.from("veiculos").update(camposVeiculo).eq("id", existente.id);
+      }
     } else {
       if (intent.clienteNome) {
         const { data: cli } = await sb
@@ -58,7 +69,7 @@ export async function POST(req: Request) {
         .from("veiculos")
         .insert({
           placa,
-          modelo: intent.modelo,
+          ...camposVeiculo,
           cliente_id: clienteId,
           empresa_id: ctx.empresaId,
         })

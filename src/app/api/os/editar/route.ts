@@ -4,7 +4,12 @@ import { z } from "zod";
 import { garantirEscrita } from "@/lib/permissoes";
 import { placaMaiuscula } from "@/lib/placa";
 import { criarClienteServidor } from "@/lib/supabase/server";
-import { carregarContexto, intentSchema, processar } from "@/server/voz-core";
+import {
+  carregarContexto,
+  dadosVeiculo,
+  intentSchema,
+  processar,
+} from "@/server/voz-core";
 
 // POST /api/os/editar — edita uma OS existente a partir de um intent (do modal
 // de edição, igual ao da voz). Recalcula TUDO no servidor (nunca confia na
@@ -63,6 +68,7 @@ export async function POST(req: Request) {
   let clienteId: string | null = null;
   if (intent.placa && intent.placa.trim()) {
     const placa = placaMaiuscula(intent.placa);
+    const camposVeiculo = dadosVeiculo(intent);
     const { data: existente } = await sb
       .from("veiculos")
       .select("id")
@@ -71,6 +77,9 @@ export async function POST(req: Request) {
       .maybeSingle();
     if (existente) {
       veiculoId = existente.id;
+      if (Object.keys(camposVeiculo).length > 0) {
+        await sb.from("veiculos").update(camposVeiculo).eq("id", existente.id);
+      }
     } else {
       if (intent.clienteNome) {
         const { data: cli } = await sb
@@ -84,7 +93,7 @@ export async function POST(req: Request) {
         .from("veiculos")
         .insert({
           placa,
-          modelo: intent.modelo,
+          ...camposVeiculo,
           cliente_id: clienteId,
           empresa_id: ctx.empresaId,
         })

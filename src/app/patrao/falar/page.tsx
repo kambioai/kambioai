@@ -6,11 +6,13 @@ export default function FalarPatrao() {
       exemplos={[
         {
           tipo: "OS",
-          frase: "Honda CG placa ABC1D23, troquei a pastilha, 150 no crédito em 2x",
+          frase:
+            "Honda CG 160, placa ABC1D23, ano 2015, 45 mil km, troquei a pastilha, 150 no crédito em 2x",
         },
         {
           tipo: "Orçamento",
-          frase: "Orçamento pro Gol placa XYZ9K88: alinhamento e troca de óleo",
+          frase:
+            "Orçamento: Gol placa XYZ9K88, marca Volkswagen, ano 2012, alinhamento e troca de óleo",
         },
         {
           tipo: "Lembrete",

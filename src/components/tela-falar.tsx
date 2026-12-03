@@ -29,6 +29,9 @@ import type { IntentOS } from "@/server/voz-core";
 interface CartaoVoz {
   placa: string | null;
   modelo: string | null;
+  marca: string | null;
+  ano: number | null;
+  km: number | null;
   cliente: string | null;
   pagamentoRotulo: string;
   itens: {
@@ -412,6 +415,9 @@ export function TelaFalar({ exemplos }: { exemplos: ExemploFala[] }) {
     const dados: DadosConfirmacao = {
       placa: cartao.placa ?? "Sem placa",
       modelo: cartao.modelo ?? "",
+      marca: cartao.marca,
+      ano: cartao.ano,
+      km: cartao.km,
       cliente: cartao.cliente,
       pagamento: cartao.pagamentoRotulo,
       itens: cartao.itens,
