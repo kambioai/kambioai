@@ -165,6 +165,8 @@ export interface OrdemMock {
   itens: ItemOrdemMock[];
   /** Há quantos dias a OS foi criada (0 = hoje). Evita datas que "envelhecem". */
   diasAtras: number;
+  /** Data de criação formatada (DD/MM/AAAA) para a tag "Criada em". */
+  criadoEmRotulo?: string;
 }
 
 export const ordensMock: OrdemMock[] = [

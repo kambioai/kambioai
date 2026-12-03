@@ -6,7 +6,8 @@ import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { buscarOrdem } from "@/lib/dados";
-import { rotuloPagamento, rotuloStatus } from "@/lib/rotulos";
+import { classeStatus, rotuloPagamento, rotuloStatus } from "@/lib/rotulos";
+import { cn } from "@/lib/utils";
 
 function diasLabel(dias: number): string {
   if (dias === 0) return "Hoje";
@@ -49,7 +50,12 @@ export default async function OrdemDetalhe({
                 {os.modelo || "Sem veículo"} · {diasLabel(os.diasAtras)}
               </p>
             </div>
-            <span className="rounded-full bg-fundo px-3 py-1 text-legenda font-medium text-principal">
+            <span
+              className={cn(
+                "rounded-full px-3 py-1 text-legenda font-medium",
+                classeStatus[os.status],
+              )}
+            >
               {rotuloStatus[os.status]}
             </span>
           </div>

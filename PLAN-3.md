@@ -69,8 +69,9 @@ Itens que alteram modelo de dados, stack ou identidade visual. O CLAUDE.md é at
 
 # BLOCO 3 — Pátio e OS
 
-## Fase 3 — Pátio: autor, data, cores, filtro e limpeza (bugs + melhorias #3, #3.2, #3.3, #3.4, #3.5)
+## Fase 3 — Pátio: autor, data, cores, filtro e limpeza (bugs + melhorias #3, #3.2, #3.3, #3.4, #3.5) ✅
 - **Branch**: `f3-03-patio`
+- **Status**: ✅ Concluída (02/12/2026) — mesclada na `main`. **#3 (bug):** `AUTOR` era placeholder fixo `"—"` nos dois perfis → agora resolve o nome real via `membros` (mapa `usuario_id→nome`, sem N+1); quando o `nome` está vazio (comum no membro do patrão), cai pro rótulo do papel ("Patrão"/"Funcionário"). **#3.2:** tag "Criada em DD/MM/AAAA". **#3.3:** "Últimos lançamentos" removido (função `listarUltimosLancamentos` apagada). **#3.4:** helper `classeStatus` (entregue verde, cancelado vermelho, resto cinza) no Pátio **e** no detalhe. **#3.5:** filtro por status na aba OS (em andamento = padrão · em serviço · aguardando peça · pronto · entregue · cancelada); o Pátio passou a carregar todas as OS (teto 200). `tests/status-cor.test.ts` (3 testes). CLAUDE.md §9/§10. Vistoria verde (73 testes).
 - **Itens**:
   - **#3 (bug)** — mostrar **"Registrado por {nome do funcionário}"** em cada OS/orçamento (patrão e funcionário). O componente já renderiza; falta a **página preencher `autor`** com o nome de quem registrou (join `autor_id → membros.nome`).
   - **#3.2** — tag **"Criada em {data}"** abaixo de cada OS/orçamento.
@@ -136,7 +137,7 @@ Itens que alteram modelo de dados, stack ou identidade visual. O CLAUDE.md é at
 | --- | --- | --- | --- | --- |
 | 1 ✅ | `f3-01-voz-estavel` | Voz para de quebrar (dois lados) + testes de regressão | #6 | 🐞 bug crítico |
 | 2 ✅ | `f3-02-senha-forte` | Senha forte no cadastro (patrão + funcionário) + olho | #2 | 🔒 segurança |
-| 3 | `f3-03-patio` | Pátio: autor, "criada em", cores, filtro, remover últimos | #3, #3.2, #3.3, #3.4, #3.5 | 🐞+✨ |
+| 3 ✅ | `f3-03-patio` | Pátio: autor, "criada em", cores, filtro, remover últimos | #3, #3.2, #3.3, #3.4, #3.5 | 🐞+✨ |
 | 4 | `f3-04-editar-os` | Abrir/editar OS e orçamento nos 2 perfis (editor da voz) | #3.1 | ✨ melhoria |
 | 5 | `f3-05-painel-meta` | Painel: falta pra pagar o mês / começar a lucrar | #1 | ✨ melhoria |
 | 6 | `f3-06-voz-veiculo` | Voz reconhece marca/modelo/ano/km | #4 | ✨ melhoria |

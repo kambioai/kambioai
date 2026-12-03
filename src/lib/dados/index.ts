@@ -22,9 +22,6 @@ import {
 import type { StatusAssinatura } from "@/lib/stripe/acesso";
 import type { FormaPagamento, Segmento, StatusOS, TipoItem } from "@/types";
 
-// Nome de autor ainda não resolvido (vem com a tabela de perfis na Fase 10).
-const AUTOR = "—";
-
 // Período vive num módulo client-safe (src/lib/periodo) pra o filtro poder
 // importar sem puxar next/headers. Re-exporta aqui por compatibilidade.
 export { periodos } from "@/lib/periodo";
@@ -63,6 +60,43 @@ function primeiroDiaDoMesISO(): string {
   const ano = partes.find((p) => p.type === "year")?.value;
   const mes = partes.find((p) => p.type === "month")?.value;
   return `${ano}-${mes}-01T00:00:00-03:00`;
+}
+
+/** Data de criação formatada (DD/MM/AAAA, fuso SP) para a tag "Criada em". */
+function dataRotulo(iso: string): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(new Date(iso));
+}
+
+/**
+ * Mapa usuario_id → nome dos membros da empresa, para resolver o AUTOR de cada
+ * OS (PLAN-3 Fase 3 / #3). `ordens_servico.autor_id` aponta para auth.users; o
+ * nome mora em `membros.nome` (não há FK entre eles pro PostgREST embutir).
+ */
+async function mapaAutores(
+  sb: Awaited<ReturnType<typeof criarClienteServidor>>,
+): Promise<Map<string, string>> {
+  const { data } = await sb.from("membros").select("usuario_id, nome, papel");
+  const mapa = new Map<string, string>();
+  for (const m of data ?? []) {
+    if (!m.usuario_id) continue;
+    // O membro do patrão costuma ficar sem `nome` (só o do funcionário é
+    // gravado no aceite do convite). Cai pro rótulo do papel em vez de "—".
+    const nome = m.nome?.trim();
+    mapa.set(
+      m.usuario_id,
+      nome && nome.length > 0
+        ? nome
+        : m.papel === "patrao"
+          ? "Patrão"
+          : "Funcionário",
+    );
+  }
+  return mapa;
 }
 
 function noPeriodo(iso: string, periodo: Periodo, faixa?: FaixaData): boolean {
@@ -115,7 +149,7 @@ export async function listarVeiculos(): Promise<VeiculoMock[]> {
 
 // Seleção padrão de uma OS com veículo e itens (para montar OrdemMock).
 const SELECT_OS =
-  "id, status, total, custo_total, taxa, forma_pagamento, criado_em, " +
+  "id, status, total, custo_total, taxa, forma_pagamento, criado_em, autor_id, " +
   "veiculos(placa, modelo), os_itens(descricao, quantidade, preco, catalogo_itens(tipo))";
 
 interface LinhaOS {
@@ -126,6 +160,7 @@ interface LinhaOS {
   taxa: number;
   forma_pagamento: FormaPagamento | null;
   criado_em: string;
+  autor_id: string | null;
   veiculos: { placa: string; modelo: string | null } | null;
   os_itens: {
     descricao: string;
@@ -135,7 +170,7 @@ interface LinhaOS {
   }[];
 }
 
-function paraOrdem(o: LinhaOS): OrdemMock {
+function paraOrdem(o: LinhaOS, autores: Map<string, string>): OrdemMock {
   const itens: ItemOrdemMock[] = o.os_itens.map((it) => ({
     nome: it.descricao,
     tipo: it.catalogo_itens?.tipo ?? "produto",
@@ -150,47 +185,46 @@ function paraOrdem(o: LinhaOS): OrdemMock {
     totalCentavos: o.total,
     custoCentavos: o.custo_total,
     taxaCentavos: o.taxa,
-    autor: AUTOR,
+    autor: o.autor_id ? (autores.get(o.autor_id) ?? "—") : "—",
     formaPagamento: o.forma_pagamento,
     itens,
     diasAtras: diasDesde(o.criado_em),
+    criadoEmRotulo: dataRotulo(o.criado_em),
   };
 }
 
 export async function listarOrdens(): Promise<OrdemMock[]> {
   const sb = await criarClienteServidor();
-  const { data } = await sb
-    .from("ordens_servico")
-    .select(SELECT_OS)
-    .order("criado_em", { ascending: false });
-  return ((data ?? []) as unknown as LinhaOS[]).map(paraOrdem);
-}
-
-export async function listarOrdensAbertas(): Promise<OrdemMock[]> {
-  const sb = await criarClienteServidor();
-  const { data } = await sb
-    .from("ordens_servico")
-    .select(SELECT_OS)
-    .not("status", "in", "(entregue,cancelado)")
-    .order("criado_em", { ascending: false });
-  return ((data ?? []) as unknown as LinhaOS[]).map(paraOrdem);
+  const [{ data }, autores] = await Promise.all([
+    sb
+      .from("ordens_servico")
+      .select(SELECT_OS)
+      .order("criado_em", { ascending: false }),
+    mapaAutores(sb),
+  ]);
+  return ((data ?? []) as unknown as LinhaOS[]).map((o) =>
+    paraOrdem(o, autores),
+  );
 }
 
 /**
- * Últimos lançamentos do pátio (PLAN-2 M2.7): OS mais recentes em ordem
- * (não aleatório), incluindo as já entregues/vendas de balcão. Sem canceladas.
+ * OS do Pátio (PLAN-3 Fase 3): TODAS as OS (inclui entregues/canceladas), em
+ * ordem e com teto, pra o filtro por status funcionar. A tela separa em abas
+ * (OS/Orçamento) e filtra; o padrão mostra as "em andamento".
  */
-export async function listarUltimosLancamentos(
-  limite = 8,
-): Promise<OrdemMock[]> {
+export async function listarOrdensPatio(): Promise<OrdemMock[]> {
   const sb = await criarClienteServidor();
-  const { data } = await sb
-    .from("ordens_servico")
-    .select(SELECT_OS)
-    .neq("status", "cancelado")
-    .order("criado_em", { ascending: false })
-    .limit(limite);
-  return ((data ?? []) as unknown as LinhaOS[]).map(paraOrdem);
+  const [{ data }, autores] = await Promise.all([
+    sb
+      .from("ordens_servico")
+      .select(SELECT_OS)
+      .order("criado_em", { ascending: false })
+      .limit(200),
+    mapaAutores(sb),
+  ]);
+  return ((data ?? []) as unknown as LinhaOS[]).map((o) =>
+    paraOrdem(o, autores),
+  );
 }
 
 /** Um aviso do admin (comunicado enviado) visível à oficina — sino do topo. */
@@ -521,7 +555,7 @@ export async function lerFechamentoHoje(): Promise<Fechamento> {
     hoje.length > 0
       ? [
           {
-            autor: AUTOR,
+            autor: "—",
             totalCentavos: hoje.reduce((s, o) => s + o.total, 0),
             quantidade: hoje.length,
           },
@@ -661,7 +695,7 @@ export async function lerDadosConta(): Promise<DadosConta> {
     return {
       id: a.id,
       texto: `${ROTULO_TABELA[a.tabela] ?? a.tabela} ${acao}`,
-      autor: AUTOR,
+      autor: "—",
       diasAtras: diasDesde(a.data),
     };
   });
@@ -705,24 +739,28 @@ export async function listarOrdensDoVeiculo(
     .limit(1)
     .maybeSingle();
   if (!v) return [];
-  const { data } = await sb
-    .from("ordens_servico")
-    .select(SELECT_OS)
-    .eq("veiculo_id", v.id)
-    .order("criado_em", { ascending: false });
-  return ((data ?? []) as unknown as LinhaOS[]).map(paraOrdem);
+  const [{ data }, autores] = await Promise.all([
+    sb
+      .from("ordens_servico")
+      .select(SELECT_OS)
+      .eq("veiculo_id", v.id)
+      .order("criado_em", { ascending: false }),
+    mapaAutores(sb),
+  ]);
+  return ((data ?? []) as unknown as LinhaOS[]).map((o) =>
+    paraOrdem(o, autores),
+  );
 }
 
 /** Uma OS pelo id (tela de detalhe do patrão). */
 export async function buscarOrdem(id: string): Promise<OrdemMock | null> {
   const sb = await criarClienteServidor();
-  const { data } = await sb
-    .from("ordens_servico")
-    .select(SELECT_OS)
-    .eq("id", id)
-    .maybeSingle();
+  const [{ data }, autores] = await Promise.all([
+    sb.from("ordens_servico").select(SELECT_OS).eq("id", id).maybeSingle(),
+    mapaAutores(sb),
+  ]);
   if (!data) return null;
-  return paraOrdem(data as unknown as LinhaOS);
+  return paraOrdem(data as unknown as LinhaOS, autores);
 }
 
 // ===== Visões do FUNCIONÁRIO (sem dinheiro) =====
@@ -771,6 +809,7 @@ export interface OrdemFuncionario {
   status: StatusOS;
   autor: string;
   diasAtras: number;
+  criadoEmRotulo: string;
   itens: ItemOrdemFuncionario[];
 }
 
@@ -779,6 +818,7 @@ interface LinhaOSFunc {
   status: StatusOS | null;
   veiculo_id: string | null;
   criado_em: string | null;
+  autor_id: string | null;
 }
 
 type ClienteServidor = Awaited<ReturnType<typeof criarClienteServidor>>;
@@ -799,7 +839,7 @@ async function montarOrdensFuncionario(
   ];
   const osIds = linhas.map((l) => l.id).filter((v): v is string => v !== null);
 
-  const [{ data: veics }, { data: itens }] = await Promise.all([
+  const [{ data: veics }, { data: itens }, autores] = await Promise.all([
     veiculoIds.length > 0
       ? sb.from("veiculos").select("id, placa, modelo").in("id", veiculoIds)
       : Promise.resolve({ data: [] as { id: string; placa: string; modelo: string | null }[] }),
@@ -811,6 +851,7 @@ async function montarOrdensFuncionario(
       : Promise.resolve({
           data: [] as { os_id: string | null; descricao: string | null; quantidade: number | null }[],
         }),
+    mapaAutores(sb),
   ]);
 
   const mapaVeic = new Map((veics ?? []).map((v) => [v.id, v]));
@@ -833,24 +874,26 @@ async function montarOrdensFuncionario(
       placa: v?.placa ?? "—",
       modelo: v?.modelo ?? "",
       status: o.status ?? "orcamento",
-      autor: AUTOR,
+      autor: o.autor_id ? (autores.get(o.autor_id) ?? "—") : "—",
       diasAtras: o.criado_em ? diasDesde(o.criado_em) : 0,
+      criadoEmRotulo: o.criado_em ? dataRotulo(o.criado_em) : "",
       itens: o.id ? (mapaItens.get(o.id) ?? []) : [],
     };
   });
 }
 
-const SELECT_OS_FUNC = "id, status, veiculo_id, criado_em";
+const SELECT_OS_FUNC = "id, status, veiculo_id, criado_em, autor_id";
 
-export async function listarOrdensAbertasFuncionario(): Promise<
+/** OS do Pátio do funcionário (PLAN-3 Fase 3): todas, com teto, pro filtro. */
+export async function listarOrdensPatioFuncionario(): Promise<
   OrdemFuncionario[]
 > {
   const sb = await criarClienteServidor();
   const { data } = await sb
     .from("vw_ordens_funcionario")
     .select(SELECT_OS_FUNC)
-    .not("status", "in", "(entregue,cancelado)")
-    .order("criado_em", { ascending: false });
+    .order("criado_em", { ascending: false })
+    .limit(200);
   return montarOrdensFuncionario(sb, (data ?? []) as LinhaOSFunc[]);
 }
 
