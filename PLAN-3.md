@@ -57,8 +57,9 @@ Itens que alteram modelo de dados, stack ou identidade visual. O CLAUDE.md é at
 
 # BLOCO 2 — Segurança (antes de vender)
 
-## Fase 2 — Senha forte no cadastro (melhoria #2)
+## Fase 2 — Senha forte no cadastro (melhoria #2) ✅
 - **Branch**: `f3-02-senha-forte`
+- **Status**: ✅ Concluída (02/12/2026) — mesclada na `main`. Regra única `src/lib/validacao/senha.ts` (`senhaForte`: 8+, maiúscula, número, especial — acentuada não conta como especial). Checklist em tempo real (`RequisitosSenha`) nos dois cadastros; campo de senha com **olho** (mostrar/ocultar, `CampoSenha`). Barreira em código na rota `api/convite/aceitar`. **Descoberta:** a política do Supabase (ligada no painel pelo dono) recusa senha fraca até no `admin.createUser` — pegou os usuários de teste (corrigida a senha dos testes p/ forte); nota do CLAUDE.md §13.12 ajustada. `tests/senha.test.ts` (7 testes). Vistoria verde (70 testes).
 - **Itens**:
   - **#2** — exigir na criação de conta (**patrão e funcionário**) senha com **1 maiúscula + 1 número + 1 caractere especial** (mínimo 8). Abaixo do campo "senha", lista de requisitos que **acende/apaga em tempo real** conforme o usuário digita (verde quando cumpre, cinza/atenção quando falta). O sistema **só aceita** conta nesse padrão — validado também no servidor (a tela não é a única barreira).
 - **Onde**: `src/components/auth/formulario-criar-conta.tsx`, `src/app/api/convite/aceitar/route.ts` (aceitar convite do funcionário), novo `src/lib/validacao/senha.ts` (regra pura, reaproveitável e testável), `tests/senha.test.ts`. CLAUDE.md §13 (nova convenção).
@@ -134,7 +135,7 @@ Itens que alteram modelo de dados, stack ou identidade visual. O CLAUDE.md é at
 | Fase | Branch | Foco | Itens | Tipo |
 | --- | --- | --- | --- | --- |
 | 1 ✅ | `f3-01-voz-estavel` | Voz para de quebrar (dois lados) + testes de regressão | #6 | 🐞 bug crítico |
-| 2 | `f3-02-senha-forte` | Senha forte no cadastro (patrão + funcionário) | #2 | 🔒 segurança |
+| 2 ✅ | `f3-02-senha-forte` | Senha forte no cadastro (patrão + funcionário) + olho | #2 | 🔒 segurança |
 | 3 | `f3-03-patio` | Pátio: autor, "criada em", cores, filtro, remover últimos | #3, #3.2, #3.3, #3.4, #3.5 | 🐞+✨ |
 | 4 | `f3-04-editar-os` | Abrir/editar OS e orçamento nos 2 perfis (editor da voz) | #3.1 | ✨ melhoria |
 | 5 | `f3-05-painel-meta` | Painel: falta pra pagar o mês / começar a lucrar | #1 | ✨ melhoria |

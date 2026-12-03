@@ -5,15 +5,18 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
+import { CampoSenha } from "@/components/auth/campo-senha";
 import { CampoTexto } from "@/components/auth/campo-texto";
+import { RequisitosSenha } from "@/components/auth/requisitos-senha";
 import { Button } from "@/components/ui/button";
 import { criarClienteNavegador } from "@/lib/supabase/client";
+import { MENSAGEM_SENHA_FRACA, senhaForte } from "@/lib/validacao/senha";
 
 const esquema = z.object({
   nome: z.string().min(2, "Digite seu nome."),
   celular: z.string().min(10, "Digite um celular com DDD."),
   email: z.string().email("Digite um e-mail válido."),
-  senha: z.string().min(6, "A senha precisa de pelo menos 6 caracteres."),
+  senha: z.string().refine(senhaForte, MENSAGEM_SENHA_FRACA),
 });
 
 type Dados = z.infer<typeof esquema>;
@@ -24,8 +27,10 @@ export function FormularioCriarConta() {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<Dados>({ resolver: zodResolver(esquema) });
+  const senha = watch("senha") ?? "";
 
   async function aoEnviar(dados: Dados) {
     setErro(null);
@@ -89,14 +94,16 @@ export function FormularioCriarConta() {
         erro={errors.email?.message}
         {...register("email")}
       />
-      <CampoTexto
-        label="Senha"
-        type="password"
-        autoComplete="new-password"
-        placeholder="Crie uma senha"
-        erro={errors.senha?.message}
-        {...register("senha")}
-      />
+      <div className="space-y-2">
+        <CampoSenha
+          label="Senha"
+          autoComplete="new-password"
+          placeholder="Crie uma senha"
+          erro={errors.senha?.message}
+          {...register("senha")}
+        />
+        <RequisitosSenha senha={senha} />
+      </div>
       <Button type="submit" className="w-full" disabled={isSubmitting}>
         {isSubmitting ? "Criando..." : "Criar conta"}
       </Button>

@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { sincronizarAssinaturaFuncionarios } from "@/server/assinatura";
 import { criarClienteServico } from "@/lib/supabase/service";
+import { MENSAGEM_SENHA_FRACA, senhaForte } from "@/lib/validacao/senha";
 
 // Aceitar convite (Fase 10). Quem aceita ainda NÃO é membro de nenhuma empresa,
 // então a RLS não ajudaria: esta rota roda com SERVICE ROLE (só no servidor),
@@ -14,7 +15,10 @@ const entradaSchema = z.object({
   token: z.string().min(10, "Convite inválido."),
   nome: z.string().min(2, "Digite seu nome."),
   email: z.string().email("E-mail inválido."),
-  senha: z.string().min(6, "A senha precisa de pelo menos 6 caracteres."),
+  // Barreira em CÓDIGO (CLAUDE.md §13.2): a política do Supabase já recusa senha
+  // fraca até no admin.createUser, mas validamos aqui também — defesa em
+  // profundidade e erro em pt-BR (o Supabase responde em inglês).
+  senha: z.string().refine(senhaForte, MENSAGEM_SENHA_FRACA),
 });
 
 export async function POST(req: Request) {

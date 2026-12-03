@@ -5,15 +5,18 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
+import { CampoSenha } from "@/components/auth/campo-senha";
 import { CampoTexto } from "@/components/auth/campo-texto";
+import { RequisitosSenha } from "@/components/auth/requisitos-senha";
 import { Button } from "@/components/ui/button";
 import { criarClienteNavegador } from "@/lib/supabase/client";
+import { MENSAGEM_SENHA_FRACA, senhaForte } from "@/lib/validacao/senha";
 
 const esquema = z
   .object({
     nome: z.string().min(2, "Digite seu nome."),
     email: z.string().email("Digite um e-mail válido."),
-    senha: z.string().min(6, "A senha precisa de pelo menos 6 caracteres."),
+    senha: z.string().refine(senhaForte, MENSAGEM_SENHA_FRACA),
     confirmar: z.string(),
   })
   .refine((d) => d.senha === d.confirmar, {
@@ -36,11 +39,13 @@ export function FormularioAceitarConvite({
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<Dados>({
     resolver: zodResolver(esquema),
     defaultValues: { nome, email, senha: "", confirmar: "" },
   });
+  const senha = watch("senha") ?? "";
 
   async function aoEnviar(dados: Dados) {
     setErro(null);
@@ -97,17 +102,18 @@ export function FormularioAceitarConvite({
         erro={errors.email?.message}
         {...register("email")}
       />
-      <CampoTexto
-        label="Crie sua senha"
-        type="password"
-        autoComplete="new-password"
-        placeholder="Pelo menos 6 caracteres"
-        erro={errors.senha?.message}
-        {...register("senha")}
-      />
-      <CampoTexto
+      <div className="space-y-2">
+        <CampoSenha
+          label="Crie sua senha"
+          autoComplete="new-password"
+          placeholder="Crie uma senha forte"
+          erro={errors.senha?.message}
+          {...register("senha")}
+        />
+        <RequisitosSenha senha={senha} />
+      </div>
+      <CampoSenha
         label="Confirme a senha"
-        type="password"
         autoComplete="new-password"
         placeholder="Repita a senha"
         erro={errors.confirmar?.message}

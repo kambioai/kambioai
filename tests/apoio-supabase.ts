@@ -10,7 +10,9 @@ export const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 /** Só roda os testes de integração quando as chaves do Supabase existem. */
 export const temSupabase = Boolean(URL && ANON && SERVICE);
 
-const SENHA = "senha-de-teste-123";
+// Senha forte (a política de senha do Supabase vale até no admin.createUser):
+// maiúscula + minúscula + número + símbolo, 8+.
+const SENHA = "Senha-De-Teste-123";
 
 export function admin(): SupabaseClient {
   return createClient(URL ?? "", SERVICE ?? "", {
