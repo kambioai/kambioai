@@ -96,6 +96,7 @@ const styles = StyleSheet.create({
     borderBottomColor: C.linha,
   },
   colItem: { flex: 1 },
+  codigoItem: { fontSize: 7, color: C.texto2, marginTop: 1 },
   colQtd: { width: 48, textAlign: "center" },
   colValor: { width: 90, textAlign: "right" },
   totais: { marginTop: 12, alignItems: "flex-end" },
@@ -130,7 +131,18 @@ function Documento({
   dados: DadosComprovante;
   logo: string | null;
 }) {
-  const titulo = dados.ehOrcamento ? "ORÇAMENTO" : "ORDEM DE SERVIÇO";
+  const titulo =
+    dados.tipo === "orcamento"
+      ? "ORÇAMENTO"
+      : dados.tipo === "recibo"
+        ? "RECIBO DE ENTREGA"
+        : "ORDEM DE SERVIÇO";
+  const rodape =
+    dados.tipo === "orcamento"
+      ? "Orçamento sem compromisso. Valores sujeitos a confirmação."
+      : dados.tipo === "recibo"
+        ? "Recibo de entrega do serviço. Obrigado pela preferência."
+        : "Obrigado pela preferência.";
   return (
     <Document>
       <Page size="A4" style={styles.page}>
@@ -165,7 +177,12 @@ function Documento({
         </View>
         {dados.itens.map((it, i) => (
           <View key={`${it.descricao}-${i}`} style={styles.linhaItem}>
-            <Text style={styles.colItem}>{it.descricao}</Text>
+            <View style={styles.colItem}>
+              <Text>{it.descricao}</Text>
+              {it.codigo ? (
+                <Text style={styles.codigoItem}>cód. {it.codigo}</Text>
+              ) : null}
+            </View>
             <Text style={styles.colQtd}>{it.quantidade}</Text>
             <Text style={styles.colValor}>
               {formatarReais(it.totalCentavos)}
@@ -198,15 +215,11 @@ function Documento({
           </View>
         </View>
 
-        {!dados.ehOrcamento ? (
+        {dados.tipo !== "orcamento" ? (
           <Text style={styles.pagamento}>Pagamento: {dados.pagamento}</Text>
         ) : null}
 
-        <Text style={styles.rodape}>
-          {dados.ehOrcamento
-            ? "Orçamento sem compromisso. Valores sujeitos a confirmação."
-            : "Obrigado pela preferência."}
-        </Text>
+        <Text style={styles.rodape}>{rodape}</Text>
       </Page>
     </Document>
   );

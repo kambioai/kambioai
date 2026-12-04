@@ -3,6 +3,7 @@ import { ArrowLeft, FileX } from "lucide-react";
 
 import { AcoesOS } from "@/components/os/acoes-os";
 import { BotaoEditarOS } from "@/components/os/botao-editar-os";
+import { BotaoReciboOS } from "@/components/os/botao-recibo-os";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
@@ -145,6 +146,11 @@ export default async function OrdemDetalhe({
           ) : null}
 
           <AcoesOS osId={os.id} status={os.status} />
+
+          {/* Recibo de entrega (PLAN-4 Fase 4): só com a OS entregue/paga. */}
+          {os.status === "entregue" ? (
+            <BotaoReciboOS osId={os.id} placa={os.placa} />
+          ) : null}
         </>
       )}
     </section>
