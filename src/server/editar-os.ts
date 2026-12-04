@@ -1,4 +1,6 @@
-import { NextResponse } from "next/server";
+"use server";
+
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { garantirEscrita } from "@/lib/permissoes";
@@ -9,58 +11,53 @@ import {
   dadosVeiculo,
   intentSchema,
   processar,
+  type IntentOS,
 } from "@/server/voz-core";
 
-// POST /api/os/editar — edita uma OS existente a partir de um intent (do modal
-// de edição, igual ao da voz). Recalcula TUDO no servidor (nunca confia na
-// tela) e grava via a função transacional atualizar_os. Permissões: o
-// funcionário só edita os PRÓPRIOS lançamentos e não em dia fechado (barrado
-// aqui E no banco — CLAUDE.md §11/§13.2).
-export async function POST(req: Request) {
+// PLAN-4 Fase 2e: editar OS/orçamento como SERVER ACTION (antes era um Route
+// Handler + router.refresh, que não atualizava o card de forma confiável — o
+// banco gravava certo, mas a tela ficava velha). Como Server Action +
+// revalidatePath, a tela atualiza na hora, igual aos botões de status.
+//
+// Recalcula TUDO no servidor (nunca confia na tela) e grava via atualizar_os.
+// Funcionário só edita os PRÓPRIOS lançamentos e não em dia fechado (barrado
+// aqui E no banco). — CLAUDE.md §11/§13.2.
+
+type Resultado = { ok: true } | { ok: false; erro: string };
+
+export async function editarOS(
+  osId: string,
+  intentBruto: IntentOS,
+): Promise<Resultado> {
   const ctx = await carregarContexto();
-  if (!ctx) {
-    return NextResponse.json({ erro: "Não autenticado." }, { status: 401 });
-  }
+  if (!ctx) return { ok: false, erro: "Não autenticado." };
 
   const bloqueio = await garantirEscrita();
-  if (!bloqueio.ok) {
-    return NextResponse.json({ erro: bloqueio.erro }, { status: 402 });
-  }
+  if (!bloqueio.ok) return bloqueio;
 
-  const corpo = await req.json().catch(() => null);
-  const osId: unknown = corpo?.osId;
   if (!z.string().uuid().safeParse(osId).success) {
-    return NextResponse.json({ erro: "OS inválida." }, { status: 400 });
+    return { ok: false, erro: "OS inválida." };
   }
-  const parsed = intentSchema.safeParse(corpo?.intent);
-  if (!parsed.success) {
-    return NextResponse.json({ erro: "Dados inválidos." }, { status: 400 });
-  }
+  const parsed = intentSchema.safeParse(intentBruto);
+  if (!parsed.success) return { ok: false, erro: "Dados inválidos." };
   const intent = parsed.data;
-  const osIdStr = osId as string;
 
   const sb = await criarClienteServidor();
 
-  // Barreira de servidor: funcionário só edita o que ELE registrou. Lê o autor
-  // pela view que ele enxerga (a base é só-patrão).
+  // Funcionário só edita o que ELE registrou (lê o autor pela view que enxerga).
   if (ctx.papel === "funcionario") {
     const { data: os } = await sb
       .from("vw_ordens_funcionario")
       .select("autor_id")
-      .eq("id", osIdStr)
+      .eq("id", osId)
       .maybeSingle();
-    if (!os) {
-      return NextResponse.json({ erro: "OS não encontrada." }, { status: 404 });
-    }
+    if (!os) return { ok: false, erro: "OS não encontrada." };
     if (os.autor_id !== ctx.userId) {
-      return NextResponse.json(
-        { erro: "Você só pode editar os seus lançamentos." },
-        { status: 403 },
-      );
+      return { ok: false, erro: "Você só pode editar os seus lançamentos." };
     }
   }
 
-  // Recalcula tudo a partir do catálogo/taxas.
+  // Recalcula tudo a partir do catálogo/taxas/variantes.
   const { resolvidos, totais } = processar(ctx, intent);
 
   // Resolve/cria o veículo (e cliente, se houver nome) — igual ao confirmar.
@@ -105,6 +102,7 @@ export async function POST(req: Request) {
 
   const itensPayload = resolvidos.map((r) => ({
     item_id: r.itemId,
+    variante_id: r.varianteId, // SKU: baixa/estorna o estoque da variante certa
     descricao: r.descricao,
     quantidade: r.quantidade,
     preco: r.precoCentavos,
@@ -112,7 +110,7 @@ export async function POST(req: Request) {
   }));
 
   const { error } = await sb.rpc("atualizar_os", {
-    p_os_id: osIdStr,
+    p_os_id: osId,
     p_empresa_id: ctx.empresaId,
     p_veiculo_id: veiculoId as string,
     p_cliente_id: clienteId as string,
@@ -120,25 +118,27 @@ export async function POST(req: Request) {
     p_total: totais.totalCentavos,
     p_custo_total: totais.custoTotalCentavos,
     p_taxa: totais.taxaCentavos,
-    p_forma_pagamento: intent.forma as
-      | "pix"
-      | "dinheiro"
-      | "debito"
-      | "credito",
+    p_forma_pagamento: intent.forma as "pix" | "dinheiro" | "debito" | "credito",
     p_parcelas: intent.parcelas,
     p_itens: itensPayload,
   });
 
   if (error) {
-    // Traduz os erros conhecidos do banco (dia fechado / autoria) para pt-BR.
     const msg = (error.message ?? "").toLowerCase();
     const erro = msg.includes("fechado")
       ? "Esse dia já foi fechado. Só o patrão pode alterar este lançamento."
       : msg.includes("lançamentos")
         ? "Você só pode editar os seus lançamentos."
         : "Não consegui salvar a edição. Tente de novo.";
-    return NextResponse.json({ erro }, { status: 400 });
+    return { ok: false, erro };
   }
 
-  return NextResponse.json({ ok: true });
+  // Revalida as telas que mostram a OS, pra edição aparecer na hora.
+  revalidatePath(`/patrao/os/${osId}`);
+  revalidatePath(`/funcionario/os/${osId}`);
+  revalidatePath("/patrao/patio");
+  revalidatePath("/funcionario/patio");
+  revalidatePath("/patrao/painel");
+
+  return { ok: true };
 }

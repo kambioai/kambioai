@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, FileX } from "lucide-react";
 
+import { AcoesOS } from "@/components/os/acoes-os";
 import { BotaoEditarOS } from "@/components/os/botao-editar-os";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
@@ -9,6 +10,7 @@ import {
   buscarIntentOrdemFuncionario,
   buscarOrdemFuncionario,
   listarCatalogoFuncionario,
+  listarVariantesPorItemFuncionario,
 } from "@/lib/dados";
 import { classeStatus, rotuloStatus } from "@/lib/rotulos";
 import { cn } from "@/lib/utils";
@@ -21,10 +23,11 @@ export default async function OrdemDetalheFuncionario({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [os, editavel, catalogo] = await Promise.all([
+  const [os, editavel, catalogo, variantesPorItem] = await Promise.all([
     buscarOrdemFuncionario(id),
     buscarIntentOrdemFuncionario(id),
     listarCatalogoFuncionario(),
+    listarVariantesPorItemFuncionario(),
   ]);
 
   return (
@@ -78,13 +81,21 @@ export default async function OrdemDetalheFuncionario({
                   key={`${it.nome}-${i}`}
                   className="flex items-center justify-between gap-3 py-2.5"
                 >
-                  <span className="text-corpo text-texto">
-                    {it.quantidade > 1 ? `${it.quantidade}× ` : ""}
-                    {it.nome}
-                  </span>
+                  <div className="min-w-0">
+                    <span className="text-corpo text-texto">
+                      {it.quantidade > 1 ? `${it.quantidade}× ` : ""}
+                      {it.nome}
+                    </span>
+                    {it.aplicacaoRotulo ? (
+                      <span className="block text-legenda text-texto-secundario">
+                        {it.aplicacaoRotulo}
+                        {it.codigo ? ` · cód. ${it.codigo}` : ""}
+                      </span>
+                    ) : null}
+                  </div>
                   <ValorReais
                     centavos={it.precoCentavos * it.quantidade}
-                    className="text-texto"
+                    className="shrink-0 text-texto"
                   />
                 </li>
               ))}
@@ -104,18 +115,22 @@ export default async function OrdemDetalheFuncionario({
               osId={os.id}
               intent={editavel.intent}
               rotulos={editavel.rotulos}
-              mostrarDinheiro={false}
               catalogo={catalogo.map((c) => ({
                 id: c.id,
                 nome: c.nome,
                 tipo: c.tipo,
               }))}
+              variantesPorItem={variantesPorItem}
             />
           ) : (
             <p className="rounded-xl bg-fundo px-3 py-2 text-legenda text-texto-secundario">
               Só quem registrou pode editar esta OS.
             </p>
           )}
+
+          {/* Mudar status / entregar (PLAN-4 Fase 2d): mesmas ações do patrão —
+              o funcionário muda status e recebe o pagamento, sem ver custo/lucro. */}
+          <AcoesOS osId={os.id} status={os.status} />
         </>
       )}
     </section>

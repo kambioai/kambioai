@@ -818,6 +818,7 @@ export type Database = {
           os_id: string
           preco: number
           quantidade: number
+          variante_id: string | null
         }
         Insert: {
           criado_em?: string
@@ -829,6 +830,7 @@ export type Database = {
           os_id: string
           preco?: number
           quantidade?: number
+          variante_id?: string | null
         }
         Update: {
           criado_em?: string
@@ -840,6 +842,7 @@ export type Database = {
           os_id?: string
           preco?: number
           quantidade?: number
+          variante_id?: string | null
         }
         Relationships: [
           {
@@ -875,6 +878,13 @@ export type Database = {
             columns: ["os_id"]
             isOneToOne: false
             referencedRelation: "vw_ordens_funcionario"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "os_itens_variante_id_fkey"
+            columns: ["variante_id"]
+            isOneToOne: false
+            referencedRelation: "catalogo_variantes"
             referencedColumns: ["id"]
           },
         ]
@@ -1272,6 +1282,7 @@ export type Database = {
           os_id: string | null
           preco: number | null
           quantidade: number | null
+          variante_id: string | null
         }
         Insert: {
           criado_em?: string | null
@@ -1282,6 +1293,7 @@ export type Database = {
           os_id?: string | null
           preco?: number | null
           quantidade?: number | null
+          variante_id?: string | null
         }
         Update: {
           criado_em?: string | null
@@ -1292,6 +1304,7 @@ export type Database = {
           os_id?: string | null
           preco?: number | null
           quantidade?: number | null
+          variante_id?: string | null
         }
         Relationships: [
           {
@@ -1379,6 +1392,21 @@ export type Database = {
           p_itens: Json
         }
         Returns: undefined
+      }
+      mudar_status_os: {
+        Args: {
+          p_os_id: string
+          p_status: Database["public"]["Enums"]["status_os"]
+        }
+        Returns: undefined
+      }
+      entregar_os: {
+        Args: {
+          p_os_id: string
+          p_forma: Database["public"]["Enums"]["forma_pagamento"]
+          p_parcelas: number
+        }
+        Returns: number
       }
       salvar_variante_funcionario: {
         Args: {

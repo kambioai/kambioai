@@ -285,7 +285,9 @@ export async function listarVeiculos(): Promise<VeiculoMock[]> {
 // Seleção padrão de uma OS com veículo e itens (para montar OrdemMock).
 const SELECT_OS =
   "id, status, total, custo_total, taxa, forma_pagamento, criado_em, autor_id, " +
-  "veiculos(placa, modelo, km), os_itens(descricao, quantidade, preco, catalogo_itens(tipo))";
+  "veiculos(placa, modelo, km), os_itens(descricao, quantidade, preco, " +
+  "catalogo_itens(tipo), " +
+  "catalogo_variantes(marca, modelo, ano_de, ano_ate, motor_versao, codigo))";
 
 interface LinhaOS {
   id: string;
@@ -302,7 +304,35 @@ interface LinhaOS {
     quantidade: number;
     preco: number;
     catalogo_itens: { tipo: TipoItem } | null;
+    catalogo_variantes: {
+      marca: string;
+      modelo: string;
+      ano_de: number | null;
+      ano_ate: number | null;
+      motor_versao: string | null;
+      codigo: string | null;
+    } | null;
   }[];
+}
+
+/** Rótulo "Marca Modelo · ano · motor" da variante (null se não tem). */
+function rotuloAplicacaoVar(v: {
+  marca: string;
+  modelo: string;
+  ano_de: number | null;
+  ano_ate: number | null;
+  motor_versao: string | null;
+} | null): string | null {
+  if (!v) return null;
+  const anos =
+    v.ano_de && v.ano_ate
+      ? v.ano_de === v.ano_ate
+        ? `${v.ano_de}`
+        : `${v.ano_de}–${v.ano_ate}`
+      : null;
+  return [`${v.marca} ${v.modelo}`, anos, v.motor_versao]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function paraOrdem(o: LinhaOS, autores: Map<string, string>): OrdemMock {
@@ -311,6 +341,8 @@ function paraOrdem(o: LinhaOS, autores: Map<string, string>): OrdemMock {
     tipo: it.catalogo_itens?.tipo ?? "produto",
     quantidade: it.quantidade,
     precoCentavos: it.preco,
+    codigo: it.catalogo_variantes?.codigo ?? null,
+    aplicacaoRotulo: rotuloAplicacaoVar(it.catalogo_variantes),
   }));
   return {
     id: o.id,
@@ -1023,6 +1055,7 @@ interface LinhaIntent {
   } | null;
   os_itens: {
     item_id: string | null;
+    variante_id: string | null;
     descricao: string;
     quantidade: number;
     preco: number;
@@ -1039,7 +1072,7 @@ export async function buscarIntentOrdem(
     .select(
       "id, status, forma_pagamento, parcelas, total, transcricao, " +
         "veiculos(placa, modelo, marca, ano, km, clientes(nome)), " +
-        "os_itens(item_id, descricao, quantidade, preco, custo)",
+        "os_itens(item_id, variante_id, descricao, quantidade, preco, custo)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -1054,6 +1087,8 @@ export async function buscarIntentOrdem(
     // servidor resolve pelo catálogo (null).
     custoAvulsoReais: it.item_id ? null : it.custo / 100,
     precoAvulsoReais: it.item_id ? null : it.preco / 100,
+    // Preserva a variante que a OS já usa (PLAN-4 Fase 2b).
+    varianteId: it.variante_id,
   }));
 
   return {
@@ -1255,7 +1290,13 @@ export interface OrdemFuncionarioDetalhe {
   criadoEmRotulo: string;
   /** Se foi este funcionário que registrou (só aí ele pode editar). */
   ehMinha: boolean;
-  itens: { nome: string; quantidade: number; precoCentavos: number }[];
+  itens: {
+    nome: string;
+    quantidade: number;
+    precoCentavos: number;
+    codigo?: string | null;
+    aplicacaoRotulo?: string | null;
+  }[];
   totalCentavos: number;
 }
 
@@ -1291,15 +1332,47 @@ export async function buscarOrdemFuncionario(
   const [{ data: itensData }, autores] = await Promise.all([
     sb
       .from("vw_os_itens_funcionario")
-      .select("descricao, quantidade, preco")
+      .select("descricao, quantidade, preco, variante_id")
       .eq("os_id", id),
     mapaAutores(sb),
   ]);
-  const itens = (itensData ?? []).map((it) => ({
-    nome: it.descricao ?? "",
-    quantidade: it.quantidade ?? 1,
-    precoCentavos: it.preco ?? 0,
-  }));
+  // Busca a aplicação/código das variantes usadas (view sem custo) — Fase 2b.
+  const varIds = (itensData ?? [])
+    .map((it) => it.variante_id)
+    .filter((v): v is string => Boolean(v));
+  const mapaVar = new Map<
+    string,
+    { codigo: string | null; aplicacaoRotulo: string | null }
+  >();
+  if (varIds.length > 0) {
+    const { data: vars } = await sb
+      .from("vw_catalogo_variantes_funcionario")
+      .select("id, marca, modelo, ano_de, ano_ate, motor_versao, codigo")
+      .in("id", varIds);
+    for (const v of vars ?? []) {
+      if (!v.id) continue;
+      mapaVar.set(v.id, {
+        codigo: v.codigo,
+        aplicacaoRotulo: rotuloAplicacaoVar({
+          marca: v.marca ?? "",
+          modelo: v.modelo ?? "",
+          ano_de: v.ano_de,
+          ano_ate: v.ano_ate,
+          motor_versao: v.motor_versao,
+        }),
+      });
+    }
+  }
+  const itens = (itensData ?? []).map((it) => {
+    const v = it.variante_id ? mapaVar.get(it.variante_id) : undefined;
+    return {
+      nome: it.descricao ?? "",
+      quantidade: it.quantidade ?? 1,
+      precoCentavos: it.preco ?? 0,
+      codigo: v?.codigo ?? null,
+      aplicacaoRotulo: v?.aplicacaoRotulo ?? null,
+    };
+  });
 
   return {
     id: os.id ?? id,
@@ -1350,7 +1423,7 @@ export async function buscarIntentOrdemFuncionario(
 
   const { data: itensData } = await sb
     .from("vw_os_itens_funcionario")
-    .select("item_id, descricao, quantidade")
+    .select("item_id, variante_id, descricao, quantidade")
     .eq("os_id", id);
   const itens = (itensData ?? []).map((it) => ({
     itemId: it.item_id,
@@ -1358,6 +1431,7 @@ export async function buscarIntentOrdemFuncionario(
     quantidade: it.quantidade ?? 1,
     custoAvulsoReais: null,
     precoAvulsoReais: null,
+    varianteId: it.variante_id,
   }));
 
   return {

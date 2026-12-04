@@ -29,6 +29,9 @@ export interface ItemIntent {
   quantidade: number;
   custoAvulsoReais: number | null;
   precoAvulsoReais: number | null;
+  /** Variante (peça por carro/ano) escolhida — PLAN-4 Fase 2. A IA NÃO devolve
+   * isto; o servidor resolve pelo veículo, ou o usuário escolhe no cartão. */
+  varianteId: string | null;
 }
 
 export const intentSchema = z.object({
@@ -45,6 +48,8 @@ export const intentSchema = z.object({
       quantidade: z.number().int().positive(),
       custoAvulsoReais: z.number().nonnegative().nullable(),
       precoAvulsoReais: z.number().nonnegative().nullable(),
+      // Variante escolhida (SKU). Opcional: a IA nunca manda; o servidor resolve.
+      varianteId: z.string().uuid().nullable().default(null),
     }),
   ),
   forma: z.enum(["pix", "dinheiro", "debito", "credito"]).nullable(),
@@ -72,6 +77,20 @@ interface CatalogoRow {
   preco: number;
 }
 
+/** Variante (peça por carro/ano) carregada para a resolução no servidor. */
+export interface VarianteCtx {
+  id: string;
+  itemId: string;
+  marca: string;
+  modelo: string;
+  anoDe: number | null;
+  anoAte: number | null;
+  motorVersao: string | null;
+  codigo: string | null;
+  custo: number;
+  preco: number;
+}
+
 export interface Contexto {
   papel: "patrao" | "funcionario";
   empresaId: string;
@@ -80,6 +99,10 @@ export interface Contexto {
   itensContexto: ItemContexto[];
   veiculos: VeiculoContexto[];
   taxas: TaxaCalculo[];
+  /** SKU ligado na oficina (PLAN-4 Fase 2). Com desligado, nada muda na voz. */
+  skuAtivo: boolean;
+  /** Variantes por item do catálogo (vazio quando SKU desligado). */
+  variantesPorItem: Record<string, VarianteCtx[]>;
 }
 
 /**
@@ -107,7 +130,7 @@ export async function carregarContexto(): Promise<Contexto | null> {
   if (!membro) return null;
 
   const svc = criarClienteServico();
-  const [cat, tax, vei] = await Promise.all([
+  const [cat, tax, vei, emp] = await Promise.all([
     svc
       .from("catalogo_itens")
       .select("id, nome, tipo, custo, preco, sinonimos")
@@ -122,6 +145,11 @@ export async function carregarContexto(): Promise<Contexto | null> {
       .eq("empresa_id", membro.empresa_id)
       .order("atualizado_em", { ascending: false })
       .limit(20),
+    svc
+      .from("empresas")
+      .select("sku_ativo")
+      .eq("id", membro.empresa_id)
+      .maybeSingle(),
   ]);
 
   const catalogo: CatalogoRow[] = (cat.data ?? []).map((c) => ({
@@ -131,6 +159,33 @@ export async function carregarContexto(): Promise<Contexto | null> {
     custo: c.custo,
     preco: c.preco,
   }));
+
+  // SKU: só carrega variantes quando a oficina ligou o controle (senão fica
+  // vazio e a voz se comporta exatamente como antes). A IA NUNCA recebe isto.
+  const skuAtivo = emp.data?.sku_ativo ?? false;
+  const variantesPorItem: Record<string, VarianteCtx[]> = {};
+  if (skuAtivo) {
+    const { data: vars } = await svc
+      .from("catalogo_variantes")
+      .select(
+        "id, item_id, marca, modelo, ano_de, ano_ate, motor_versao, codigo, custo, preco",
+      )
+      .eq("empresa_id", membro.empresa_id);
+    for (const v of vars ?? []) {
+      (variantesPorItem[v.item_id] ??= []).push({
+        id: v.id,
+        itemId: v.item_id,
+        marca: v.marca,
+        modelo: v.modelo,
+        anoDe: v.ano_de,
+        anoAte: v.ano_ate,
+        motorVersao: v.motor_versao,
+        codigo: v.codigo,
+        custo: v.custo,
+        preco: v.preco,
+      });
+    }
+  }
 
   return {
     papel: membro.papel,
@@ -153,6 +208,8 @@ export async function carregarContexto(): Promise<Contexto | null> {
       parcelas: t.parcelas,
       percentual: Number(t.percentual),
     })),
+    skuAtivo,
+    variantesPorItem,
   };
 }
 
@@ -164,6 +221,7 @@ export function intentDaResposta(r: RespostaIa): IntentOS {
     quantidade: i.quantidade,
     custoAvulsoReais: i.custo_avulso,
     precoAvulsoReais: null,
+    varianteId: null, // a IA não escolhe variante; o servidor resolve
   }));
   const itensFora: ItemIntent[] = r.itens_fora_do_catalogo.map((i) => ({
     itemId: null,
@@ -171,6 +229,7 @@ export function intentDaResposta(r: RespostaIa): IntentOS {
     quantidade: 1,
     custoAvulsoReais: i.custo,
     precoAvulsoReais: i.preco,
+    varianteId: null,
   }));
   return {
     placa: r.veiculo?.placa ?? null,
@@ -212,12 +271,117 @@ export function dadosVeiculo(intent: IntentOS): {
   return c;
 }
 
+export interface OpcaoVariante {
+  varianteId: string;
+  rotulo: string;
+  precoCentavos: number;
+}
+
 export interface ItemResolvido {
   itemId: string | null;
   descricao: string;
   quantidade: number;
   precoCentavos: number;
   custoCentavos: number;
+  // SKU (PLAN-4 Fase 2):
+  varianteId: string | null;
+  codigo: string | null;
+  aplicacaoRotulo: string | null;
+  /** Quando há mais de uma variante pro carro: o usuário escolhe no cartão. */
+  opcoes: OpcaoVariante[] | null;
+  /** SKU ligado, produto, mas sem variante pro veículo (usa preço padrão). */
+  semVariante: boolean;
+}
+
+/** Tira acento, caixa e espaços — pra comparar nome de modelo/marca. */
+function normalizarTexto(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, "");
+}
+
+/** Distância de edição (Levenshtein) — pra tolerar erro de transcrição. */
+function distanciaLev(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  let linha: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const nova: number[] = [i];
+    for (let j = 1; j <= n; j++) {
+      const custo = a[i - 1] === b[j - 1] ? 0 : 1;
+      nova[j] = Math.min(
+        (linha[j] ?? 0) + 1, // remoção
+        (nova[j - 1] ?? 0) + 1, // inserção
+        (linha[j - 1] ?? 0) + custo, // substituição
+      );
+    }
+    linha = nova;
+  }
+  return linha[n] ?? 0;
+}
+
+/**
+ * Casa dois nomes (modelo/marca) tolerando erro de transcrição do Whisper
+ * (ex.: "Onyx" vs "Onix", "Gol" vs "Góu"). Normaliza e aceita 1 letra de
+ * diferença em nomes curtos, 2 em nomes de 6+ letras.
+ */
+function textosBatem(a: string, b: string): boolean {
+  const na = normalizarTexto(a);
+  const nb = normalizarTexto(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  const tol = Math.max(na.length, nb.length) >= 6 ? 2 : 1;
+  return distanciaLev(na, nb) <= tol;
+}
+
+/**
+ * Variantes que servem ao veículo. O mecânico costuma falar só "Onix 2012"
+ * (modelo + ano, sem a marca) — então casamos por **modelo + ano**, e a marca
+ * só RESTRINGE quando o veículo informou a marca (desempate). O modelo/marca
+ * casam de forma tolerante (o Whisper erra "Onix"/"Onyx").
+ */
+function variantesDoVeiculo(
+  variantes: VarianteCtx[],
+  marca: string | null,
+  modelo: string | null,
+  ano: number | null,
+): VarianteCtx[] {
+  if (!modelo?.trim()) return [];
+  const marcaVeic = marca?.trim() || null;
+  return variantes.filter((v) => {
+    if (!textosBatem(v.modelo, modelo)) return false;
+    // Marca só exclui quando o veículo TEM marca e a variante TEM marca e diferem.
+    if (marcaVeic && v.marca.trim() && !textosBatem(v.marca, marcaVeic)) {
+      return false;
+    }
+    if (v.anoDe == null && v.anoAte == null) return true; // serve qualquer ano
+    if (ano == null) return false; // tem faixa, mas não sei o ano → não casa sozinho
+    const de = v.anoDe ?? -Infinity;
+    const ate = v.anoAte ?? Infinity;
+    return ano >= de && ano <= ate;
+  });
+}
+
+function rotuloAplicacaoCtx(v: VarianteCtx): string {
+  const anos =
+    v.anoDe && v.anoAte
+      ? v.anoDe === v.anoAte
+        ? `${v.anoDe}`
+        : `${v.anoDe}–${v.anoAte}`
+      : null;
+  return [`${v.marca} ${v.modelo}`, anos, v.motorVersao]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** Rótulo curto da variante no seletor de ambiguidade (motor/versão ou ano). */
+function rotuloVersao(v: VarianteCtx): string {
+  if (v.motorVersao?.trim()) return v.motorVersao.trim();
+  if (v.anoDe) return v.anoDe === v.anoAte ? `${v.anoDe}` : `${v.anoDe}–${v.anoAte}`;
+  if (v.codigo?.trim()) return v.codigo.trim();
+  return "Opção";
 }
 
 export interface CartaoVoz {
@@ -234,6 +398,11 @@ export interface CartaoVoz {
     precoCentavos: number;
     /** true = não casou com o catálogo (M4.7: botão "Cadastrar item"). */
     foraDoCatalogo: boolean;
+    // SKU (PLAN-4 Fase 2) — a resolução é do servidor, a IA não participa:
+    codigo: string | null;
+    aplicacaoRotulo: string | null;
+    opcoes: OpcaoVariante[] | null;
+    semVariante: boolean;
   }[];
   totalCentavos: number;
   custoTotalCentavos: number;
@@ -257,16 +426,69 @@ export function processar(
     if (it.itemId) {
       const cat = ctx.catalogo.find((c) => c.id === it.itemId);
       if (cat) {
-        const custo =
+        // Base = item genérico (comportamento de sempre; vale com SKU desligado).
+        let precoCentavos = cat.preco;
+        let custoCentavos =
           it.custoAvulsoReais != null
             ? reaisParaCentavos(it.custoAvulsoReais)
             : cat.custo;
+        let varianteId: string | null = null;
+        let codigo: string | null = null;
+        let aplicacaoRotulo: string | null = null;
+        let opcoes: OpcaoVariante[] | null = null;
+        let semVariante = false;
+
+        // SKU: resolve a peça por carro/ano — SÓ no servidor, a IA não participa.
+        if (ctx.skuAtivo && cat.tipo === "produto") {
+          const variantes = ctx.variantesPorItem[cat.id] ?? [];
+          if (variantes.length > 0) {
+            const candidatos = variantesDoVeiculo(
+              variantes,
+              intent.marca,
+              intent.modelo,
+              intent.ano,
+            );
+            // Se o usuário já escolheu uma versão no cartão, respeita.
+            const escolhida = it.varianteId
+              ? (variantes.find((v) => v.id === it.varianteId) ?? null)
+              : candidatos.length === 1
+                ? (candidatos[0] ?? null)
+                : null;
+            if (escolhida) {
+              precoCentavos = escolhida.preco;
+              custoCentavos = escolhida.custo;
+              varianteId = escolhida.id;
+              codigo = escolhida.codigo;
+              aplicacaoRotulo = rotuloAplicacaoCtx(escolhida);
+            } else if (candidatos.length > 1) {
+              // Ambíguo (ex.: 1.0 vs 1.4): pede a versão no cartão.
+              opcoes = candidatos.map((v) => ({
+                varianteId: v.id,
+                rotulo: rotuloVersao(v),
+                precoCentavos: v.preco,
+              }));
+              avisos.push(`"${cat.nome}": escolha a versão do veículo.`);
+            } else {
+              // Tem variantes, mas nenhuma pro carro: usa o preço padrão, avisa.
+              semVariante = true;
+              avisos.push(
+                `"${cat.nome}" não tem peça cadastrada pro veículo — usando o preço padrão.`,
+              );
+            }
+          }
+        }
+
         return {
           itemId: cat.id,
           descricao: cat.nome,
           quantidade: it.quantidade,
-          precoCentavos: cat.preco, // preço SEMPRE do catálogo
-          custoCentavos: custo,
+          precoCentavos,
+          custoCentavos,
+          varianteId,
+          codigo,
+          aplicacaoRotulo,
+          opcoes,
+          semVariante,
         };
       }
     }
@@ -285,6 +507,11 @@ export function processar(
         it.custoAvulsoReais != null
           ? reaisParaCentavos(it.custoAvulsoReais)
           : 0,
+      varianteId: null,
+      codigo: null,
+      aplicacaoRotulo: null,
+      opcoes: null,
+      semVariante: false,
     };
   });
 
@@ -340,6 +567,10 @@ export function processar(
         quantidade: r.quantidade,
         precoCentavos: r.precoCentavos,
         foraDoCatalogo: r.itemId === null,
+        codigo: r.codigo,
+        aplicacaoRotulo: r.aplicacaoRotulo,
+        opcoes: r.opcoes,
+        semVariante: r.semVariante,
       })),
       totalCentavos: totais.totalCentavos,
       // esconde custo/lucro do funcionário (não vão nem no JSON)
