@@ -109,7 +109,7 @@ Alteram modelo de dados, onboarding e documentos. O CLAUDE.md é atualizado **de
 
 # BLOCO 4 — Documento de saída
 
-## Fase 4 — Recibo de entrega + código nos PDFs
+## Fase 4 — Recibo de entrega + código nos PDFs ✅
 - **Branch**: `f4-04-recibo-entrega`
 - **Itens**:
   - **Recibo de entrega (novo)**: PDF gerado **no servidor** quando a OS vira **Entregue/paga** — logo · cliente · carro · itens (venda) · **código da peça** (quando SKU ligado) · forma de pagamento · total · data. **NUNCA** custo/taxa/lucro (o helper nem recebe). Funcionário também gera.
@@ -120,6 +120,11 @@ Alteram modelo de dados, onboarding e documentos. O CLAUDE.md é atualizado **de
 - **Onde**: `src/lib/pdf/*` (novo documento + código opcional), `src/app/api/pdf/route.ts`, `src/components/patio/*` e detalhe da OS (botão condicionado ao status), CLAUDE.md §15.
 - **Depende de**: Fase 1 (código da variante) e o PDF da Fase 7 do PLAN-3 (motor pronto).
 - **Pronto quando**: ao entregar/pagar, sai o recibo com valores de venda + código; teste prova que **custo/taxa/lucro nunca aparecem**; o código só aparece quando SKU está ligado; funcionário gera o recibo.
+- **Feito** (sem migração — reusa o motor de PDF e o código da variante):
+  - **Código da peça nos PDFs** (orçamento/OS/recibo): cada item leva o código (variante/SKU) quando há — "cód. XXXX" sob o item, lado de venda; `montarComprovante` segue sem receber custo/taxa/lucro.
+  - **Recibo de entrega**: mesmo motor de PDF com carimbo "RECIBO DE ENTREGA"; `montarComprovante` ganhou `tipo` (`orcamento`|`os`|`recibo`). `api/pdf` aceita `{ osId, recibo: true }` e só gera quando a OS está **entregue**.
+  - **Botão "Recibo de entrega"** no detalhe da OS (os 2 perfis), só com status entregue; o funcionário também gera (lê pela view sem dinheiro). CLAUDE.md §15 atualizado.
+  - **Testes**: comprovante (tipo recibo + código sem vazar custo/lucro) e `gerarPdfBuffer` do recibo (`%PDF`).
 
 ---
 
@@ -130,7 +135,9 @@ Alteram modelo de dados, onboarding e documentos. O CLAUDE.md é atualizado **de
 | 1 ✅ | `f4-01-sku-modelo` (+ 1b funcionário) | Tabela `catalogo_variantes` + `empresas.sku_ativo` + segmentos + toggle/telas no Estoque (patrão e funcionário, sem custo) + migrações 0022/0023 | 🧱 fundação |
 | 2 ✅ | `f4-02-sku-voz` (+ 02b–02f) | Resolução de variante **no servidor** (IA nunca vê SKU) + cartão (1/vários/zero) + editar com variante (Pátio e Falar) + status/entrega do funcionário + migrações 0024/0025/0026 | ✨ coração |
 | 3 ✅ | `f4-03-compra-sob-demanda` | Custo da peça na OS pelos 3 caminhos (fala/editor/compra); funcionário informa custo sem ver lucro; margem no painel | ✨ melhoria |
-| 4 | `f4-04-recibo-entrega` | Recibo de entrega (PDF novo) + código nos PDFs | ✨ feature |
+| 4 ✅ | `f4-04-recibo-entrega` | Recibo de entrega (PDF novo) + código nos PDFs | ✨ feature |
+
+**PLAN-4 / Marco 5 — concluído** (todas as fases ✅).
 
 ---
 

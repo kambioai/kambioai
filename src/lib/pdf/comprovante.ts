@@ -3,12 +3,17 @@
 // e lucro NUNCA entram aqui (o helper nem os recebe). O servidor gera o PDF; o
 // funcionário nem recebe esses números.
 
+/** Tipo do documento: orçamento (sem pagamento), OS (paga) ou recibo de entrega. */
+export type TipoComprovante = "orcamento" | "os" | "recibo";
+
 export interface ItemPdf {
   descricao: string;
   quantidade: number;
   /** preço de venda UNITÁRIO em centavos. */
   precoCentavos: number;
   tipo: "produto" | "servico";
+  /** código da peça (variante/SKU) — só quando há; nunca custo. */
+  codigo?: string | null;
 }
 
 export interface LinhaComprovante {
@@ -16,6 +21,7 @@ export interface LinhaComprovante {
   quantidade: number;
   totalCentavos: number;
   tipo: "produto" | "servico";
+  codigo: string | null;
 }
 
 export interface DadosComprovante {
@@ -25,8 +31,7 @@ export interface DadosComprovante {
   veiculo: string;
   cliente: string | null;
   pagamento: string;
-  /** true quando não há forma de pagamento (é orçamento, não OS paga). */
-  ehOrcamento: boolean;
+  tipo: TipoComprovante;
   itens: LinhaComprovante[];
   produtosCentavos: number;
   maoDeObraCentavos: number;
@@ -43,7 +48,7 @@ export function montarComprovante(entrada: {
   km: number | null;
   cliente: string | null;
   pagamento: string;
-  ehOrcamento: boolean;
+  tipo: TipoComprovante;
   itens: ItemPdf[];
   totalCentavos: number;
   dataRotulo: string;
@@ -53,6 +58,7 @@ export function montarComprovante(entrada: {
     quantidade: it.quantidade,
     totalCentavos: it.precoCentavos * it.quantidade,
     tipo: it.tipo,
+    codigo: it.codigo ?? null,
   }));
   const produtosCentavos = itens
     .filter((i) => i.tipo === "produto")
@@ -75,7 +81,7 @@ export function montarComprovante(entrada: {
     veiculo,
     cliente: entrada.cliente,
     pagamento: entrada.pagamento,
-    ehOrcamento: entrada.ehOrcamento,
+    tipo: entrada.tipo,
     itens,
     produtosCentavos,
     maoDeObraCentavos,

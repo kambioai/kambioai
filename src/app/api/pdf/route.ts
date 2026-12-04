@@ -76,6 +76,7 @@ export async function POST(req: Request) {
   const { resolvidos, totais, cartao } = processar(ctx, intent);
 
   // Tipo de cada item (produto/serviço) vem do catálogo; avulso conta como produto.
+  // `codigo` = peça por carro/ano (SKU) resolvida — valor de venda, nunca custo.
   const itens: ItemPdf[] = resolvidos.map((r) => ({
     descricao: r.descricao,
     quantidade: r.quantidade,
@@ -83,6 +84,7 @@ export async function POST(req: Request) {
     tipo: r.itemId
       ? (ctx.catalogo.find((c) => c.id === r.itemId)?.tipo ?? "produto")
       : "produto",
+    codigo: r.codigo,
   }));
 
   const sb = await criarClienteServidor();
@@ -99,6 +101,20 @@ export async function POST(req: Request) {
     year: "numeric",
   }).format(new Date());
 
+  // Tipo do documento: orçamento (sem pagamento), OS (paga) ou RECIBO de entrega
+  // (só quando pedido e a OS está entregue). O recibo tem o mesmo conteúdo (só
+  // venda), com carimbo "RECIBO DE ENTREGA".
+  const ehOrcamento = intent.status
+    ? intent.status === "orcamento"
+    : !intent.forma;
+  const querRecibo = corpo?.recibo === true;
+  const tipo =
+    querRecibo && intent.status === "entregue"
+      ? "recibo"
+      : ehOrcamento
+        ? "orcamento"
+        : "os";
+
   const dados = montarComprovante({
     oficina: emp?.nome ?? "Oficina",
     placa: intent.placa ? placaMaiuscula(intent.placa) : null,
@@ -108,9 +124,7 @@ export async function POST(req: Request) {
     km: intent.km,
     cliente: intent.clienteNome,
     pagamento: cartao.pagamentoRotulo,
-    // Orçamento quando o status é "orcamento"; sem status (cartão da voz), cai
-    // no "não tem forma de pagamento" como antes.
-    ehOrcamento: intent.status ? intent.status === "orcamento" : !intent.forma,
+    tipo,
     itens,
     totalCentavos: totais.totalCentavos,
     dataRotulo,
@@ -119,10 +133,12 @@ export async function POST(req: Request) {
   const logo = await carregarLogo(emp?.logo_path ?? null);
   const pdf = await gerarPdfBuffer(dados, logo);
 
+  const nomeArquivo =
+    tipo === "recibo" ? "recibo" : tipo === "orcamento" ? "orcamento" : "os";
   return new NextResponse(new Uint8Array(pdf), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="${dados.ehOrcamento ? "orcamento" : "os"}.pdf"`,
+      "Content-Disposition": `inline; filename="${nomeArquivo}.pdf"`,
     },
   });
 }

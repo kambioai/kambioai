@@ -452,6 +452,8 @@ d:\KAMBIOAI\
 
 - **PDF de orçamento/OS (PLAN-3 Fase 7):** comprovante visual gerado **no servidor** (`@react-pdf/renderer`, grátis) com SÓ valores de venda — **nunca** custo/taxa/lucro (o helper `montarComprovante` nem os recebe; o funcionário também gera, com preços de venda). Botão "Gerar PDF" no cartão da voz. NÃO é nota fiscal (sem SEFAZ) — por isso não cai no "fora do MVP". Logo da oficina no **Supabase Storage** (bucket público `logos`, `empresas.logo_path`), upload/exclusão via `api/logo` (service role atrás de checagem de membro) — a escrita no Storage não depende de RLS de objeto.
 
+- **Recibo de entrega + código nos PDFs (PLAN-4 Fase 4):** o `montarComprovante` tem `tipo` (`orcamento` | `os` | `recibo`) e cada item leva o **código da peça** (variante/SKU) quando há — sempre lado de venda, **nunca** custo/taxa/lucro. O **recibo de entrega** é o mesmo motor de PDF com carimbo "RECIBO DE ENTREGA", gerado por `api/pdf` com `{ osId, recibo: true }` **só quando a OS está `entregue`**; botão "Recibo de entrega" no detalhe da OS (os 2 perfis), e o funcionário também gera. NÃO é nota fiscal.
+
 **Fora do MVP (não construir agora):** comissão por funcionário · app nas lojas · consulta de modelo pela placa · nota fiscal · leitura de extrato bancário/maquininha · multi-unidade por empresa · link de avaliação no Google · uso offline.
 
 ---
