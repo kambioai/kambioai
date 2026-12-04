@@ -133,6 +133,23 @@ export function ModalCorrigir({
     setItens((prev) => prev.filter((_, idx) => idx !== i));
   }
 
+  // PLAN-4 Fase 3: custo pago na peça (compra sob demanda). Avulso = peça; item
+  // do catálogo só se for produto; serviço não tem custo. O funcionário também
+  // informa (CLAUDE.md §11) — nunca vê lucro, só digita o que pagou.
+  function ehPeca(itemId: string | null): boolean {
+    if (!itemId) return true; // avulso = peça comprada
+    const cat = catalogo?.find((c) => c.id === itemId);
+    return cat ? cat.tipo === "produto" : true;
+  }
+
+  function setCusto(i: number, reais: number | null) {
+    setItens((prev) =>
+      prev.map((it, idx) =>
+        idx === i ? { ...it, custoAvulsoReais: reais } : it,
+      ),
+    );
+  }
+
   function adicionar() {
     const cat = catalogo?.find((c) => c.id === novoItem);
     if (!cat) return;
@@ -392,6 +409,37 @@ export function ModalCorrigir({
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
+
+                      {/* Custo pago na peça (compra sob demanda — Fase 3) */}
+                      {ehPeca(it.itemId) ? (
+                        <label className="flex items-center gap-2 rounded-lg bg-fundo px-2 py-1.5">
+                          <span className="shrink-0 text-legenda text-texto-secundario">
+                            Paguei na peça R$
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            inputMode="decimal"
+                            value={it.custoAvulsoReais ?? ""}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setCusto(
+                                i,
+                                v.trim() === ""
+                                  ? null
+                                  : Math.max(
+                                      0,
+                                      Number(v.replace(",", ".")) || 0,
+                                    ),
+                              );
+                            }}
+                            placeholder="opcional"
+                            aria-label={`Custo pago na peça ${it.rotulo}`}
+                            className="h-9 w-24 rounded-lg border border-linha bg-superficie px-2 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal"
+                          />
+                        </label>
+                      ) : null}
 
                       {/* SKU: escolher a peça por carro/ano (quando o item tem variantes) */}
                       {vars.length > 0 ? (

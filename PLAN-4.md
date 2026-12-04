@@ -88,7 +88,7 @@ Alteram modelo de dados, onboarding e documentos. O CLAUDE.md é atualizado **de
 
 # BLOCO 3 — Compra sob demanda
 
-## Fase 3 — Custo da peça na OS (perfil que compra na autopeças)
+## Fase 3 — Custo da peça na OS (perfil que compra na autopeças) ✅
 - **Branch**: `f4-03-compra-sob-demanda`
 - **Itens**:
   - A peça entra **sempre na OS/orçamento pela fala**; o **custo** (o que pagou na autopeças) entra por **3 caminhos**, à escolha: (a) **na mesma fala** ("paguei 80 na peça"); (b) **editando a OS** depois (editor da Fase 4 do PLAN-3); (c) **compra avulsa** ("comprei a pastilha desse Onix por 80") amarrada à OS (intent `compra_estoque`).
@@ -99,6 +99,11 @@ Alteram modelo de dados, onboarding e documentos. O CLAUDE.md é atualizado **de
 - **Onde**: `src/server/voz-core.ts`, `src/app/api/os/editar/*`, `src/components/cartao-confirmacao/*` + modal de edição, `src/lib/permissoes/*`.
 - **Depende de**: Fase 2 (Caso 3 / "salvar no catálogo") e Fase 4 do PLAN-3 (editar OS).
 - **Pronto quando**: o perfil "compra sob demanda" registra OS por voz com custo+preço sem pré-cadastrar nada; o custo entra pelos 3 caminhos; funcionário informa o custo da peça que comprou mas não vê lucro; margem sai certa no painel.
+- **Feito** (sem migração — reusa `custo_avulso`/`os_itens.custo`):
+  - **Campo "Paguei na peça R$" por item** no `ModalCorrigir` (voz **Corrigir** e **Editar** do Pátio), nos 2 perfis — jeito digitado de informar/corrigir o custo (caminho b); o custo pago sobrepõe o do catálogo só naquela OS.
+  - **3 caminhos**: (a) fala (`custo_avulso`, prompt reforçado para "paguei X na peça"/"comprei por X"); (b) editor; (c) "comprei a peça por X" vira OS/orçamento com o custo.
+  - **Funcionário informa o custo** (grava em `os_itens.custo`) mas **nunca vê custo/lucro**; preço falado por ele segue ignorado (§5 invariante 5). Margem (`preço − custo`) no servidor → painel. Sem saldo de estoque (peça nasce e sai na mesma OS). Campo morto `campoCustoPeca` removido. CLAUDE.md §11 atualizado.
+  - **Testes**: 4 novos (patrão custo override + margem; peça avulsa; funcionário grava custo sem ver lucro; preço avulso do funcionário ignorado).
 
 ---
 
@@ -124,7 +129,7 @@ Alteram modelo de dados, onboarding e documentos. O CLAUDE.md é atualizado **de
 | --- | --- | --- | --- |
 | 1 ✅ | `f4-01-sku-modelo` (+ 1b funcionário) | Tabela `catalogo_variantes` + `empresas.sku_ativo` + segmentos + toggle/telas no Estoque (patrão e funcionário, sem custo) + migrações 0022/0023 | 🧱 fundação |
 | 2 ✅ | `f4-02-sku-voz` (+ 02b–02f) | Resolução de variante **no servidor** (IA nunca vê SKU) + cartão (1/vários/zero) + editar com variante (Pátio e Falar) + status/entrega do funcionário + migrações 0024/0025/0026 | ✨ coração |
-| 3 | `f4-03-compra-sob-demanda` | Custo da peça na OS pelos 3 caminhos; perfil sem saldo; funcionário informa custo da peça que comprou | ✨ melhoria |
+| 3 ✅ | `f4-03-compra-sob-demanda` | Custo da peça na OS pelos 3 caminhos (fala/editor/compra); funcionário informa custo sem ver lucro; margem no painel | ✨ melhoria |
 | 4 | `f4-04-recibo-entrega` | Recibo de entrega (PDF novo) + código nos PDFs | ✨ feature |
 
 ---
