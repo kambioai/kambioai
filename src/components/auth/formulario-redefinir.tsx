@@ -7,13 +7,15 @@ import { z } from "zod";
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 
-import { CampoTexto } from "@/components/auth/campo-texto";
+import { CampoSenha } from "@/components/auth/campo-senha";
+import { RequisitosSenha } from "@/components/auth/requisitos-senha";
 import { Button } from "@/components/ui/button";
 import { criarClienteNavegador } from "@/lib/supabase/client";
+import { MENSAGEM_SENHA_FRACA, senhaForte } from "@/lib/validacao/senha";
 
 const esquema = z
   .object({
-    senha: z.string().min(6, "A senha precisa de pelo menos 6 caracteres."),
+    senha: z.string().refine(senhaForte, MENSAGEM_SENHA_FRACA),
     confirmar: z.string(),
   })
   .refine((d) => d.senha === d.confirmar, {
@@ -31,8 +33,10 @@ export function FormularioRedefinir() {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<Dados>({ resolver: zodResolver(esquema) });
+  const senha = watch("senha") ?? "";
 
   // Ao cair aqui vindo do link, o cliente do Supabase troca o código da URL por
   // uma sessão automaticamente (detectSessionInUrl). Isso é assíncrono, então
@@ -120,17 +124,18 @@ export function FormularioRedefinir() {
           {erro}
         </p>
       ) : null}
-      <CampoTexto
-        label="Senha nova"
-        type="password"
-        autoComplete="new-password"
-        placeholder="Crie uma senha"
-        erro={errors.senha?.message}
-        {...register("senha")}
-      />
-      <CampoTexto
+      <div className="space-y-2">
+        <CampoSenha
+          label="Senha nova"
+          autoComplete="new-password"
+          placeholder="Crie uma senha"
+          erro={errors.senha?.message}
+          {...register("senha")}
+        />
+        <RequisitosSenha senha={senha} />
+      </div>
+      <CampoSenha
         label="Confirmar senha"
-        type="password"
         autoComplete="new-password"
         placeholder="Repita a senha"
         erro={errors.confirmar?.message}
