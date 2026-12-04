@@ -19,6 +19,10 @@ const empresaSchema = z.object({
     "estetica",
     "troca_oleo",
     "borracharia",
+    "auto_center",
+    "autoeletrica",
+    "mecanica_diesel",
+    "ar_condicionado",
   ]),
 });
 

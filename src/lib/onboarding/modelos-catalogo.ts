@@ -88,6 +88,39 @@ export const modelosCatalogo: Record<Segmento, ModeloItem[]> = {
     s("Montagem e balanceamento", 4000),
     s("Alinhamento", 6000),
   ],
+  auto_center: [
+    p("Óleo de motor 5W30", 3500, 7000, 0, 6),
+    p("Filtro de óleo", 1800, 4000, 0, 6),
+    p("Pastilha de freio", 6000, 13000, 0, 4),
+    p("Bateria 60Ah", 22000, 38000, 0, 3),
+    p("Pneu aro 15", 20000, 32000, 0, 4),
+    s("Troca de óleo", 4000),
+    s("Alinhamento e balanceamento", 8000),
+    s("Revisão completa", 20000),
+  ],
+  autoeletrica: [
+    p("Bateria 60Ah", 22000, 38000, 0, 3),
+    p("Alternador", 25000, 45000, 0, 2),
+    p("Motor de partida", 22000, 40000, 0, 2),
+    p("Lâmpada de farol", 1500, 3500, 0, 10),
+    s("Revisão elétrica", 10000),
+    s("Instalação de som/alarme", 12000),
+  ],
+  mecanica_diesel: [
+    p("Óleo de motor 15W40", 4000, 8000, 0, 6),
+    p("Filtro de combustível", 4000, 9000, 0, 5),
+    p("Filtro de óleo", 2500, 5500, 0, 5),
+    p("Correia dentada", 12000, 24000, 0, 3),
+    s("Troca de óleo", 6000),
+    s("Revisão de injeção diesel", 30000),
+  ],
+  ar_condicionado: [
+    p("Gás R134a (carga)", 4000, 12000, 0, 4),
+    p("Filtro de cabine", 2000, 5000, 0, 6),
+    p("Compressor", 40000, 80000, 0, 1),
+    s("Higienização do ar", 12000),
+    s("Carga de gás", 15000),
+  ],
 };
 
 export interface ModeloCusto {

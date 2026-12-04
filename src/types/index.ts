@@ -9,7 +9,11 @@ export type Segmento =
   | "funilaria"
   | "estetica"
   | "troca_oleo"
-  | "borracharia";
+  | "borracharia"
+  | "auto_center"
+  | "autoeletrica"
+  | "mecanica_diesel"
+  | "ar_condicionado";
 
 export type TipoItem = "produto" | "servico";
 

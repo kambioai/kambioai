@@ -154,6 +154,75 @@ export type Database = {
           },
         ]
       }
+      catalogo_variantes: {
+        Row: {
+          ano_ate: number | null
+          ano_de: number | null
+          atualizado_em: string
+          codigo: string | null
+          criado_em: string
+          custo: number
+          empresa_id: string
+          estoque: number
+          estoque_minimo: number
+          id: string
+          item_id: string
+          marca: string
+          modelo: string
+          motor_versao: string | null
+          preco: number
+        }
+        Insert: {
+          ano_ate?: number | null
+          ano_de?: number | null
+          atualizado_em?: string
+          codigo?: string | null
+          criado_em?: string
+          custo?: number
+          empresa_id: string
+          estoque?: number
+          estoque_minimo?: number
+          id?: string
+          item_id: string
+          marca: string
+          modelo: string
+          motor_versao?: string | null
+          preco?: number
+        }
+        Update: {
+          ano_ate?: number | null
+          ano_de?: number | null
+          atualizado_em?: string
+          codigo?: string | null
+          criado_em?: string
+          custo?: number
+          empresa_id?: string
+          estoque?: number
+          estoque_minimo?: number
+          id?: string
+          item_id?: string
+          marca?: string
+          modelo?: string
+          motor_versao?: string | null
+          preco?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalogo_variantes_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "catalogo_variantes_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "catalogo_itens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       chamados: {
         Row: {
           assunto: string
@@ -437,6 +506,7 @@ export type Database = {
           onboarding_completo: boolean
           plano: Database["public"]["Enums"]["plano"]
           segmento: Database["public"]["Enums"]["segmento"]
+          sku_ativo: boolean
           status_assinatura: Database["public"]["Enums"]["status_assinatura"]
           stripe_customer_id: string | null
           stripe_subscription_id: string | null
@@ -452,6 +522,7 @@ export type Database = {
           onboarding_completo?: boolean
           plano?: Database["public"]["Enums"]["plano"]
           segmento: Database["public"]["Enums"]["segmento"]
+          sku_ativo?: boolean
           status_assinatura?: Database["public"]["Enums"]["status_assinatura"]
           stripe_customer_id?: string | null
           stripe_subscription_id?: string | null
@@ -467,6 +538,7 @@ export type Database = {
           onboarding_completo?: boolean
           plano?: Database["public"]["Enums"]["plano"]
           segmento?: Database["public"]["Enums"]["segmento"]
+          sku_ativo?: boolean
           status_assinatura?: Database["public"]["Enums"]["status_assinatura"]
           stripe_customer_id?: string | null
           stripe_subscription_id?: string | null
@@ -1056,6 +1128,72 @@ export type Database = {
           },
         ]
       }
+      vw_catalogo_variantes_funcionario: {
+        Row: {
+          ano_ate: number | null
+          ano_de: number | null
+          atualizado_em: string | null
+          codigo: string | null
+          criado_em: string | null
+          empresa_id: string | null
+          estoque: number | null
+          estoque_minimo: number | null
+          id: string | null
+          item_id: string | null
+          marca: string | null
+          modelo: string | null
+          motor_versao: string | null
+          preco: number | null
+        }
+        Insert: {
+          ano_ate?: number | null
+          ano_de?: number | null
+          atualizado_em?: string | null
+          codigo?: string | null
+          criado_em?: string | null
+          empresa_id?: string | null
+          estoque?: number | null
+          estoque_minimo?: number | null
+          id?: string | null
+          item_id?: string | null
+          marca?: string | null
+          modelo?: string | null
+          motor_versao?: string | null
+          preco?: number | null
+        }
+        Update: {
+          ano_ate?: number | null
+          ano_de?: number | null
+          atualizado_em?: string | null
+          codigo?: string | null
+          criado_em?: string | null
+          empresa_id?: string | null
+          estoque?: number | null
+          estoque_minimo?: number | null
+          id?: string | null
+          item_id?: string | null
+          marca?: string | null
+          modelo?: string | null
+          motor_versao?: string | null
+          preco?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalogo_variantes_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "catalogo_variantes_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "catalogo_itens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vw_ordens_funcionario: {
         Row: {
           atualizado_em: string | null
@@ -1242,6 +1380,22 @@ export type Database = {
         }
         Returns: undefined
       }
+      salvar_variante_funcionario: {
+        Args: {
+          p_id: string | null
+          p_item_id: string
+          p_marca: string
+          p_modelo: string
+          p_ano_de: number | null
+          p_ano_ate: number | null
+          p_motor_versao: string | null
+          p_codigo: string | null
+          p_preco: number
+          p_estoque: number
+          p_estoque_minimo: number
+        }
+        Returns: string
+      }
     }
     Enums: {
       forma_pagamento: "pix" | "dinheiro" | "debito" | "credito"
@@ -1256,6 +1410,10 @@ export type Database = {
         | "estetica"
         | "troca_oleo"
         | "borracharia"
+        | "auto_center"
+        | "autoeletrica"
+        | "mecanica_diesel"
+        | "ar_condicionado"
       status_assinatura:
         | "ativa"
         | "teste"
@@ -1412,6 +1570,10 @@ export const Constants = {
         "estetica",
         "troca_oleo",
         "borracharia",
+        "auto_center",
+        "autoeletrica",
+        "mecanica_diesel",
+        "ar_condicionado",
       ],
       status_assinatura: [
         "ativa",

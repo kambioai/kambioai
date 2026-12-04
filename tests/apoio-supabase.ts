@@ -105,6 +105,8 @@ export async function criarEmpresaComUsuario(opts: {
 export async function limpar(empresaIds: string[], userIds: string[]) {
   const a = admin();
   for (const id of empresaIds) {
+    // Variantes primeiro (também têm trigger de auditoria) — empresa ainda viva.
+    await a.from("catalogo_variantes").delete().eq("empresa_id", id);
     await a.from("catalogo_itens").delete().eq("empresa_id", id);
     await a.from("ordens_servico").delete().eq("empresa_id", id);
     await a.from("despesas").delete().eq("empresa_id", id);

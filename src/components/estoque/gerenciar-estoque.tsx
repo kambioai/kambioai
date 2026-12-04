@@ -8,8 +8,11 @@ import { Button } from "@/components/ui/button";
 import { ModalConfirmacao } from "@/components/ui/modal-confirmacao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
+import { VariantesItem } from "@/components/estoque/variantes-item";
 import { adicionarItem, atualizarItem, removerItem } from "@/server/catalogo";
+import { definirSkuAtivo } from "@/server/variantes";
 import type { ItemCatalogoMock } from "@/lib/mock";
+import type { VarianteCatalogo } from "@/lib/dados";
 import { cn } from "@/lib/utils";
 import type { TipoItem } from "@/types";
 
@@ -38,9 +41,19 @@ function formVazio(tipo: TipoItem): Form {
 }
 
 /** Catálogo/estoque do patrão: lista, adiciona, edita e exclui itens (grava no banco). */
-export function GerenciarEstoque({ itens }: { itens: ItemCatalogoMock[] }) {
+export function GerenciarEstoque({
+  itens,
+  skuAtivo,
+  variantesPorItem,
+}: {
+  itens: ItemCatalogoMock[];
+  skuAtivo: boolean;
+  variantesPorItem: Record<string, VarianteCatalogo[]>;
+}) {
   const router = useRouter();
   const [aba, setAba] = useState<TipoItem>("produto");
+  const [sku, setSku] = useState(skuAtivo);
+  const [skuSalvando, setSkuSalvando] = useState(false);
   const [busca, setBusca] = useState("");
   const [form, setForm] = useState<Form | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -121,8 +134,54 @@ export function GerenciarEstoque({ itens }: { itens: ItemCatalogoMock[] }) {
     router.refresh();
   }
 
+  async function alternarSku() {
+    const novo = !sku;
+    setSku(novo); // otimista
+    setSkuSalvando(true);
+    setErro(null);
+    const r = await definirSkuAtivo(novo);
+    setSkuSalvando(false);
+    if (!r.ok) {
+      setSku(!novo); // reverte
+      setErro(r.erro);
+      return;
+    }
+    router.refresh();
+  }
+
   return (
     <div className="space-y-4">
+      {/* PLAN-4 Fase 1: liga/desliga o controle por peça/aplicação (SKU). */}
+      <div className="flex items-start justify-between gap-3 rounded-2xl border border-linha bg-superficie p-4">
+        <div className="min-w-0">
+          <p className="font-medium text-texto">Controlar peças por carro/ano</p>
+          <p className="text-legenda text-texto-secundario">
+            Para quem precisa de código, preço e estoque por marca/modelo/ano
+            (mecânica, auto center, autoelétrica). Deixe desligado se trabalha
+            com um preço só por item.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={sku}
+          aria-label="Controlar peças por carro/ano (SKU)"
+          disabled={skuSalvando}
+          onClick={alternarSku}
+          className={cn(
+            "relative mt-1 h-7 w-12 shrink-0 rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-principal disabled:opacity-60",
+            sku ? "bg-principal" : "bg-linha",
+          )}
+        >
+          <span
+            className={cn(
+              "absolute top-1 h-5 w-5 rounded-full bg-white transition-all",
+              sku ? "left-6" : "left-1",
+            )}
+          />
+        </button>
+      </div>
+
       <div className="flex gap-2" role="tablist" aria-label="Tipo de item">
         <Aba ativa={aba === "produto"} onClick={() => trocarAba("produto")}>
           Produtos
@@ -163,6 +222,8 @@ export function GerenciarEstoque({ itens }: { itens: ItemCatalogoMock[] }) {
         <ItemForm
           form={form}
           salvando={salvando}
+          skuAtivo={sku}
+          variantesPorItem={variantesPorItem}
           onChange={setForm}
           onSalvar={salvar}
           onCancelar={() => setForm(null)}
@@ -183,6 +244,8 @@ export function GerenciarEstoque({ itens }: { itens: ItemCatalogoMock[] }) {
                 <ItemForm
                   form={form}
                   salvando={salvando}
+                  skuAtivo={sku}
+                  variantesPorItem={variantesPorItem}
                   onChange={setForm}
                   onSalvar={salvar}
                   onCancelar={() => setForm(null)}
@@ -285,17 +348,24 @@ function ItemLinha({
 function ItemForm({
   form,
   salvando,
+  skuAtivo,
+  variantesPorItem,
   onChange,
   onSalvar,
   onCancelar,
 }: {
   form: Form;
   salvando: boolean;
+  skuAtivo: boolean;
+  variantesPorItem: Record<string, VarianteCatalogo[]>;
   onChange: (f: Form) => void;
   onSalvar: () => void;
   onCancelar: () => void;
 }) {
   const ehProduto = form.tipo === "produto";
+  // Peças por carro/ano: só com SKU ligado, em produto. Precisa do item já
+  // salvo (a variante referencia o id) — por isso só aparece na edição.
+  const mostrarVariantes = skuAtivo && ehProduto;
   return (
     <div className="space-y-3 rounded-2xl border border-principal bg-superficie p-4">
       <p className="font-grotesk font-bold text-principal">
@@ -361,6 +431,19 @@ function ItemForm({
             orçamento ao cliente!
           </span>
         </Rotulo>
+      ) : null}
+      {mostrarVariantes ? (
+        form.id ? (
+          <VariantesItem
+            itemId={form.id}
+            variantes={variantesPorItem[form.id] ?? []}
+          />
+        ) : (
+          <p className="rounded-xl bg-fundo px-3 py-2 text-legenda text-texto-secundario">
+            Salve o item primeiro para cadastrar as peças por carro/ano (código,
+            preço e estoque por aplicação).
+          </p>
+        )
       ) : null}
       <div className="flex gap-2">
         <Button className="flex-1" onClick={onSalvar} disabled={salvando}>

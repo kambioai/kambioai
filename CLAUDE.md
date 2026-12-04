@@ -322,7 +322,7 @@ O **Pátio** (patrão e funcionário) tem duas abas: **OS** e **Orçamento** —
 
 O funcionário **lança e consulta**; só o patrão **vê dinheiro e muda regras**; o admin só entra em **modo suporte** (leitura, registrado).
 
-- Funcionário: registra OS/venda por voz, abre OS e muda status, vê **preço de venda** (não custo/lucro), informa custo de peça que ele comprou, consulta estoque **sem custo**, **avisa falta** (não ajusta estoque), corrige **só os próprios** lançamentos **até o fechamento**, nunca exclui.
+- Funcionário: registra OS/venda por voz, abre OS e muda status, vê **preço de venda** (não custo/lucro), informa custo de peça que ele comprou, consulta estoque **sem custo**, **avisa falta** (não ajusta estoque), corrige **só os próprios** lançamentos **até o fechamento**, nunca exclui. **SKU (PLAN-4 Fase 1):** quando o patrão liga o controle por peça/aplicação, o funcionário também **cadastra/edita a peça por carro/ano** (aplicação, código, **preço de venda**, estoque) — **nunca custo nem lucro**, e **não exclui**. A escrita passa pelo RPC `salvar_variante_funcionario` (SECURITY DEFINER), que grava sem tocar no `custo` (nasce 0 no cadastro, preservado na edição); o liga/desliga do SKU continua **só do patrão**.
 - Patrão: tudo acima + custo/lucro, catálogo, ajuste de estoque, painel financeiro, fechamento, corrigir/excluir qualquer lançamento, convidar/desativar funcionários, custos fixos e taxas, assinatura.
 - Admin: planos, cupons, bloqueio; dados de empresa só em modo suporte (leitura + registro).
 
