@@ -196,4 +196,183 @@ d("SKU: variantes de catálogo", () => {
     expect(base2.data?.custo).toBe(9000); // preservado
     expect(base2.data?.preco).toBe(17000); // atualizado
   });
+
+  it("registrar_os baixa o estoque da VARIANTE, não do item genérico", async () => {
+    const ts = Date.now();
+    const a = admin();
+
+    const p = await criarEmpresaComUsuario({
+      nomeEmpresa: "Oficina Baixa SKU",
+      email: `sku_baixa_${ts}@teste.kambio`,
+      papel: "patrao",
+      nomeItem: "Pastilha",
+      custo: 6000,
+      preco: 13000,
+    });
+    empresas.push(p.empresaId);
+    usuarios.push(p.userId);
+
+    // item genérico nasce com estoque 10 (helper); variante com estoque 5.
+    const { data: v } = await a
+      .from("catalogo_variantes")
+      .insert({
+        item_id: p.itemId,
+        marca: "Chevrolet",
+        modelo: "Onix",
+        ano_de: 2012,
+        ano_ate: 2012,
+        codigo: "BX-2012",
+        custo: 8000,
+        preco: 16000,
+        estoque: 5,
+        estoque_minimo: 1,
+        empresa_id: p.empresaId,
+      })
+      .select("id")
+      .single();
+    const varId = v?.id as string;
+
+    // OS com a variante (quantidade 2) — como o patrão, pelo RPC transacional.
+    const { error } = await p.sb.rpc("registrar_os", {
+      p_empresa_id: p.empresaId,
+      p_veiculo_id: null as unknown as string,
+      p_cliente_id: null as unknown as string,
+      p_status: "entregue",
+      p_total: 32000,
+      p_custo_total: 16000,
+      p_taxa: 0,
+      p_forma_pagamento: "pix",
+      p_parcelas: 1,
+      p_origem: "voz",
+      p_transcricao: "",
+      p_itens: [
+        {
+          item_id: p.itemId,
+          variante_id: varId,
+          descricao: "Pastilha",
+          quantidade: 2,
+          preco: 16000,
+          custo: 8000,
+        },
+      ],
+    });
+    expect(error).toBeNull();
+
+    // Variante baixou 2 (5 → 3); o item genérico fica intacto (10).
+    const varAfter = await a
+      .from("catalogo_variantes")
+      .select("estoque")
+      .eq("id", varId)
+      .single();
+    expect(varAfter.data?.estoque).toBe(3);
+    const itemAfter = await a
+      .from("catalogo_itens")
+      .select("estoque")
+      .eq("id", p.itemId)
+      .single();
+    expect(itemAfter.data?.estoque).toBe(10);
+
+    // A OS guardou qual variante foi usada.
+    const osItem = await a
+      .from("os_itens")
+      .select("variante_id")
+      .eq("empresa_id", p.empresaId)
+      .limit(1)
+      .single();
+    expect(osItem.data?.variante_id).toBe(varId);
+  });
+
+  it("atualizar_os estorna a variante antiga e baixa a nova", async () => {
+    const ts = Date.now();
+    const a = admin();
+
+    const p = await criarEmpresaComUsuario({
+      nomeEmpresa: "Oficina Editar SKU",
+      email: `sku_editar_${ts}@teste.kambio`,
+      papel: "patrao",
+      nomeItem: "Pastilha",
+      custo: 6000,
+      preco: 13000,
+    });
+    empresas.push(p.empresaId);
+    usuarios.push(p.userId);
+
+    const base = {
+      item_id: p.itemId,
+      marca: "Chevrolet",
+      modelo: "Onix",
+      estoque: 5,
+      estoque_minimo: 1,
+      empresa_id: p.empresaId,
+    };
+    const { data: vA } = await a
+      .from("catalogo_variantes")
+      .insert({ ...base, ano_de: 2012, ano_ate: 2012, codigo: "A", custo: 8000, preco: 16000 })
+      .select("id")
+      .single();
+    const { data: vB } = await a
+      .from("catalogo_variantes")
+      .insert({ ...base, ano_de: 2013, ano_ate: 2013, codigo: "B", custo: 9000, preco: 17000 })
+      .select("id")
+      .single();
+    const idA = vA?.id as string;
+    const idB = vB?.id as string;
+
+    // OS inicial: variante A, quantidade 1 (A: 5 → 4).
+    const criada = await p.sb.rpc("registrar_os", {
+      p_empresa_id: p.empresaId,
+      p_veiculo_id: null as unknown as string,
+      p_cliente_id: null as unknown as string,
+      p_status: "entregue",
+      p_total: 16000,
+      p_custo_total: 8000,
+      p_taxa: 0,
+      p_forma_pagamento: "pix",
+      p_parcelas: 1,
+      p_origem: "voz",
+      p_transcricao: "",
+      p_itens: [
+        { item_id: p.itemId, variante_id: idA, descricao: "Pastilha", quantidade: 1, preco: 16000, custo: 8000 },
+      ],
+    });
+    const osId = criada.data as string;
+
+    // Edita: troca pra variante B, quantidade 2.
+    const editada = await p.sb.rpc("atualizar_os", {
+      p_os_id: osId,
+      p_empresa_id: p.empresaId,
+      p_veiculo_id: null as unknown as string,
+      p_cliente_id: null as unknown as string,
+      p_status: "entregue",
+      p_total: 34000,
+      p_custo_total: 18000,
+      p_taxa: 0,
+      p_forma_pagamento: "pix",
+      p_parcelas: 1,
+      p_itens: [
+        { item_id: p.itemId, variante_id: idB, descricao: "Pastilha", quantidade: 2, preco: 17000, custo: 9000 },
+      ],
+    });
+    expect(editada.error).toBeNull();
+
+    // A voltou pra 5 (estorno de 1); B baixou 2 (5 → 3).
+    const eA = await a.from("catalogo_variantes").select("estoque").eq("id", idA).single();
+    const eB = await a.from("catalogo_variantes").select("estoque").eq("id", idB).single();
+    expect(eA.data?.estoque).toBe(5);
+    expect(eB.data?.estoque).toBe(3);
+
+    // Total da OS atualizado (reflete no painel) e a nova variante guardada.
+    const os = await a
+      .from("ordens_servico")
+      .select("total")
+      .eq("id", osId)
+      .single();
+    expect(os.data?.total).toBe(34000);
+    const oi = await a
+      .from("os_itens")
+      .select("variante_id")
+      .eq("os_id", osId)
+      .single();
+    expect(oi.data?.variante_id).toBe(idB);
+  });
 });

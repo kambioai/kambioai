@@ -9,6 +9,8 @@ import {
   type ItemCatalogoEdit,
 } from "@/components/cartao-confirmacao/modal-corrigir";
 import { Button } from "@/components/ui/button";
+import type { VarianteFuncionario } from "@/lib/dados";
+import { editarOS } from "@/server/editar-os";
 import type { IntentOS } from "@/server/voz-core";
 
 /**
@@ -20,14 +22,14 @@ export function BotaoEditarOS({
   osId,
   intent,
   rotulos,
-  mostrarDinheiro,
   catalogo,
+  variantesPorItem,
 }: {
   osId: string;
   intent: IntentOS;
   rotulos: string[];
-  mostrarDinheiro: boolean;
   catalogo: ItemCatalogoEdit[];
+  variantesPorItem?: Record<string, VarianteFuncionario[]>;
 }) {
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
@@ -38,15 +40,12 @@ export function BotaoEditarOS({
     setOcupado(true);
     setErro(null);
     try {
-      const res = await fetch("/api/os/editar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ osId, intent: novo }),
-      });
-      const json = await res.json();
+      // Server Action (não fetch): com revalidatePath, o card atualiza na hora
+      // — o Route Handler + router.refresh deixava a tela velha. — Fase 2e.
+      const r = await editarOS(osId, novo);
       setOcupado(false);
-      if (!res.ok) {
-        setErro(json.erro ?? "Não consegui salvar a edição.");
+      if (!r.ok) {
+        setErro(r.erro);
         return;
       }
       setAberto(false);
@@ -75,8 +74,8 @@ export function BotaoEditarOS({
         <ModalCorrigir
           intent={intent}
           rotulos={rotulos}
-          mostrarDinheiro={mostrarDinheiro}
           catalogo={catalogo}
+          variantesPorItem={variantesPorItem}
           erro={erro}
           ocupado={ocupado}
           textoAplicar="Salvar"

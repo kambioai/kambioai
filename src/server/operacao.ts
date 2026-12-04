@@ -1,14 +1,21 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import {
-  buscarPercentualTaxa,
-  type TaxaCalculo,
-} from "@/lib/dinheiro/calculo";
 import { garantirEscrita } from "@/lib/permissoes";
 import { notificarOsPaga, notificarStatus } from "@/server/notificacoes";
 import { criarClienteServidor } from "@/lib/supabase/server";
+
+/** Revalida as telas que mostram a OS (detalhe dos 2 perfis + pátio + painel),
+ *  pra edição/status/entrega aparecerem na hora após a mutação. — Fase 2e. */
+function revalidarOS(osId: string) {
+  revalidatePath(`/patrao/os/${osId}`);
+  revalidatePath(`/funcionario/os/${osId}`);
+  revalidatePath("/patrao/patio");
+  revalidatePath("/funcionario/patio");
+  revalidatePath("/patrao/painel");
+}
 
 /** Membro ativo do usuário logado (papel + empresa), para decidir avisos. */
 async function membroAtual(
@@ -84,11 +91,15 @@ export async function mudarStatusOS(
   if (!bloqueio.ok) return bloqueio;
 
   const sb = await criarClienteServidor();
-  const { error } = await sb
-    .from("ordens_servico")
-    .update({ status })
-    .eq("id", osId);
+  // Via RPC SECURITY DEFINER: o UPDATE direto do funcionário afetava 0 linhas
+  // (a RLS de SELECT em ordens_servico é só-patrão). — Fase 2e.
+  const { error } = await sb.rpc("mudar_status_os", {
+    p_os_id: osId,
+    p_status: status,
+  });
   if (error) return { ok: false, erro: "Não consegui mudar o status." };
+
+  revalidarOS(osId);
 
   // Avisa o patrão quando foi o FUNCIONÁRIO que mudou o status (M7.2).
   const membro = await membroAtual(sb);
@@ -115,45 +126,26 @@ export async function entregarOS(
   const { osId, forma, parcelas } = parsed.data;
 
   const sb = await criarClienteServidor();
-  const empresaId = await empresaDoUsuario(sb);
-  if (!empresaId) return { ok: false, erro: "Oficina não encontrada." };
-
-  const { data: os } = await sb
-    .from("ordens_servico")
-    .select("total, custo_total, veiculos(placa)")
-    .eq("id", osId)
-    .maybeSingle();
-  if (!os) return { ok: false, erro: "OS não encontrada." };
-
-  const { data: taxasData } = await sb
-    .from("taxas_pagamento")
-    .select("forma, parcelas, percentual")
-    .eq("empresa_id", empresaId);
-  const taxas: TaxaCalculo[] = (taxasData ?? []).map((t) => ({
-    forma: t.forma,
-    parcelas: t.parcelas,
-    percentual: Number(t.percentual),
-  }));
-
-  const percentual = buscarPercentualTaxa(taxas, forma, parcelas);
-  const taxaCentavos = Math.round((os.total * percentual) / 100);
-
-  const { error } = await sb
-    .from("ordens_servico")
-    .update({
-      status: "entregue",
-      forma_pagamento: forma,
-      parcelas,
-      taxa: taxaCentavos,
-    })
-    .eq("id", osId);
+  // RPC SECURITY DEFINER: marca entregue e calcula a taxa por dentro (o
+  // funcionário não lê ordens_servico nem taxas_pagamento). Devolve o total
+  // pro aviso. — Fase 2e.
+  const { data: total, error } = await sb.rpc("entregar_os", {
+    p_os_id: osId,
+    p_forma: forma,
+    p_parcelas: parcelas,
+  });
   if (error) return { ok: false, erro: "Não consegui entregar a OS." };
+
+  revalidarOS(osId);
 
   // Avisa o patrão quando foi o FUNCIONÁRIO que entregou/recebeu (M7.2).
   const membro = await membroAtual(sb);
   if (membro?.papel === "funcionario") {
-    const placa = (os.veiculos as { placa?: string } | null)?.placa ?? null;
-    await notificarOsPaga(membro.empresaId, placa, os.total);
+    await notificarOsPaga(
+      membro.empresaId,
+      await placaDaOS(sb, osId),
+      total ?? 0,
+    );
   }
   return { ok: true };
 }

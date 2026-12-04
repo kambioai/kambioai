@@ -37,6 +37,8 @@ function contexto(papel: "patrao" | "funcionario"): Contexto {
     itensContexto: [],
     veiculos: [],
     taxas: [{ forma: "credito", parcelas: 2, percentual: 5 }],
+    skuAtivo: false,
+    variantesPorItem: {},
   };
 }
 

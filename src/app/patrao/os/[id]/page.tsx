@@ -6,7 +6,12 @@ import { BotaoEditarOS } from "@/components/os/botao-editar-os";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
-import { buscarIntentOrdem, buscarOrdem, listarCatalogo } from "@/lib/dados";
+import {
+  buscarIntentOrdem,
+  buscarOrdem,
+  listarCatalogo,
+  listarVariantesPorItemFuncionario,
+} from "@/lib/dados";
 import { classeStatus, rotuloPagamento, rotuloStatus } from "@/lib/rotulos";
 import { cn } from "@/lib/utils";
 
@@ -16,10 +21,11 @@ export default async function OrdemDetalhe({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [os, editavel, catalogo] = await Promise.all([
+  const [os, editavel, catalogo, variantesPorItem] = await Promise.all([
     buscarOrdem(id),
     buscarIntentOrdem(id),
     listarCatalogo(),
+    listarVariantesPorItemFuncionario(),
   ]);
 
   return (
@@ -68,13 +74,21 @@ export default async function OrdemDetalhe({
                   key={`${it.nome}-${i}`}
                   className="flex items-center justify-between gap-3 py-2.5"
                 >
-                  <span className="text-corpo text-texto">
-                    {it.quantidade > 1 ? `${it.quantidade}× ` : ""}
-                    {it.nome}
-                  </span>
+                  <div className="min-w-0">
+                    <span className="text-corpo text-texto">
+                      {it.quantidade > 1 ? `${it.quantidade}× ` : ""}
+                      {it.nome}
+                    </span>
+                    {it.aplicacaoRotulo ? (
+                      <span className="block text-legenda text-texto-secundario">
+                        {it.aplicacaoRotulo}
+                        {it.codigo ? ` · cód. ${it.codigo}` : ""}
+                      </span>
+                    ) : null}
+                  </div>
                   <ValorReais
                     centavos={it.precoCentavos * it.quantidade}
-                    className="text-texto"
+                    className="shrink-0 text-texto"
                   />
                 </li>
               ))}
@@ -121,12 +135,12 @@ export default async function OrdemDetalhe({
               osId={os.id}
               intent={editavel.intent}
               rotulos={editavel.rotulos}
-              mostrarDinheiro
               catalogo={catalogo.map((c) => ({
                 id: c.id,
                 nome: c.nome,
                 tipo: c.tipo,
               }))}
+              variantesPorItem={variantesPorItem}
             />
           ) : null}
 

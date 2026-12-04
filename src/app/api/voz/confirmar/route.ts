@@ -81,6 +81,7 @@ export async function POST(req: Request) {
 
   const itensPayload = resolvidos.map((r) => ({
     item_id: r.itemId,
+    variante_id: r.varianteId, // SKU: baixa o estoque da variante certa
     descricao: r.descricao,
     quantidade: r.quantidade,
     preco: r.precoCentavos,

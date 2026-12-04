@@ -150,6 +150,9 @@ export interface ItemOrdemMock {
   tipo: TipoItem;
   quantidade: number;
   precoCentavos: number;
+  /** SKU (PLAN-4 Fase 2b): peça por carro/ano usada, pra mostrar no detalhe. */
+  codigo?: string | null;
+  aplicacaoRotulo?: string | null;
 }
 
 export interface OrdemMock {

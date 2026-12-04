@@ -16,7 +16,10 @@ import {
   type DadosConfirmacao,
 } from "@/components/cartao-confirmacao/cartao-confirmacao";
 import { CartaoLembrete } from "@/components/cartao-confirmacao/cartao-lembrete";
-import { ModalCorrigir } from "@/components/cartao-confirmacao/modal-corrigir";
+import {
+  ModalCorrigir,
+  type ItemCatalogoEdit,
+} from "@/components/cartao-confirmacao/modal-corrigir";
 import { ModalCadastrarItem } from "@/components/cartao-confirmacao/modal-cadastrar-item";
 import {
   ModalCorrigirLembrete,
@@ -25,6 +28,7 @@ import {
 import { BotaoLogo } from "@/components/botao-logo/botao-logo";
 import { Button } from "@/components/ui/button";
 import { Esqueleto } from "@/components/ui/esqueleto";
+import type { VarianteFuncionario } from "@/lib/dados";
 import type { IntentOS } from "@/server/voz-core";
 
 interface CartaoVoz {
@@ -40,6 +44,10 @@ interface CartaoVoz {
     quantidade: number;
     precoCentavos: number;
     foraDoCatalogo: boolean;
+    codigo: string | null;
+    aplicacaoRotulo: string | null;
+    opcoes: { varianteId: string; rotulo: string; precoCentavos: number }[] | null;
+    semVariante: boolean;
   }[];
   totalCentavos: number;
   custoTotalCentavos: number;
@@ -118,12 +126,18 @@ export function TelaFalar({
   exemplos,
   logoUrl,
   podeEditarLogo = false,
+  catalogo = [],
+  variantesPorItem = {},
 }: {
   exemplos: ExemploFala[];
   logoUrl: string | null;
   /** Só o patrão pode subir/trocar a logo (CLAUDE.md §11). O funcionário não vê
    * o botão — mas a logo que o patrão subiu ainda sai no PDF que ele gera. */
   podeEditarLogo?: boolean;
+  /** Catálogo + variantes pro modal "Corrigir" (adicionar item / trocar peça),
+   * igual ao editor do Pátio. — Fase 2f. */
+  catalogo?: ItemCatalogoEdit[];
+  variantesPorItem?: Record<string, VarianteFuncionario[]>;
 }) {
   const router = useRouter();
   const [modo, setModo] = useState<Modo>("inicio");
@@ -320,6 +334,19 @@ export function TelaFalar({
     }
   }
 
+  /** SKU (Fase 2): usuário escolheu a versão da peça → seta a variante e
+   * recalcula no servidor (que resolve preço/código pela variante). */
+  async function aoEscolherVariante(idx: number, varianteId: string) {
+    if (!cartao) return;
+    const novoIntent: IntentOS = {
+      ...cartao.intent,
+      itens: cartao.intent.itens.map((it, i) =>
+        i === idx ? { ...it, varianteId } : it,
+      ),
+    };
+    await aplicarCorrecao(novoIntent);
+  }
+
   /** M4.7: item fora do catálogo foi cadastrado → re-casa na OS e recalcula. */
   async function aoCadastrarItem(novoId: string) {
     if (!cartao || cadastrandoItem === null) return;
@@ -502,6 +529,7 @@ export function TelaFalar({
           onCadastrarItem={
             cartao.mostrarDinheiro ? (i) => setCadastrandoItem(i) : undefined
           }
+          onEscolherVariante={aoEscolherVariante}
           onGerarPdf={gerarPdf}
           gerandoPdf={gerandoPdf}
           salvando={salvando}
@@ -518,7 +546,8 @@ export function TelaFalar({
           <ModalCorrigir
             intent={cartao.intent}
             rotulos={cartao.itens.map((i) => i.descricao)}
-            mostrarDinheiro={cartao.mostrarDinheiro}
+            catalogo={catalogo}
+            variantesPorItem={variantesPorItem}
             ocupado={salvando}
             onAplicar={aplicarCorrecao}
             onFechar={() => setEditando(false)}

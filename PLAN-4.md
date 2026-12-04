@@ -62,8 +62,8 @@ Alteram modelo de dados, onboarding e documentos. O CLAUDE.md é atualizado **de
 
 # BLOCO 2 — O coração (a voz com SKU, sem quebrar a IA)
 
-## Fase 2 — Resolução de variante no Falar
-- **Branch**: `f4-02-sku-voz`
+## Fase 2 — Resolução de variante no Falar ✅
+- **Branch**: `f4-02-sku-voz` (+ ajustes `02b`–`02f`)
 - **Itens**:
   - **A IA não muda.** O contexto do prompt continua levando **só os itens genéricos** (nome + sinônimos) — **nunca** as variantes. A saída da IA continua sendo item genérico + veículo (marca/modelo/ano da Fase 6 do PLAN-3).
   - **Passo novo no servidor** (só se `sku_ativo`): depois da IA, resolve a variante por `marca + modelo + ano`:
@@ -77,6 +77,12 @@ Alteram modelo de dados, onboarding e documentos. O CLAUDE.md é atualizado **de
 - **Onde**: `src/server/voz-core.ts` (resolução pós-IA), `src/app/api/voz/*`, `src/components/cartao-confirmacao/*`, `src/lib/dados/*`.
 - **Depende de**: Fase 1 (variantes + toggle) e Fase 6 do PLAN-3 (veículo na voz — pronta).
 - **Pronto quando**: com SKU ligado, falar "pastilha dianteira desse Onix 2012" resolve a variante certa (ou pergunta só o motor quando ambíguo, ou cai no Caso 3 sem travar); baixa o estoque da variante; **com SKU desligado a voz se comporta exatamente como antes** (teste de regressão trava os dois lados); funcionário não recebe custo/lucro no cartão.
+- **Feito** (migrações **0024**, **0025**, **0026**):
+  - **Resolução no servidor** (`processar`): 1 variante resolve sozinho (mostra código/aplicação); várias → seletor de versão no cartão (trava "Cadastrar" até escolher); zero → preço padrão + aviso (não trava). A IA nunca vê SKU — contexto do prompt só com itens genéricos. Casamento tolerante de modelo/marca (Whisper erra "Onix"/"Onyx"). Placa sobe sem espaços internos.
+  - **Baixa/estorno na variante certa**: `os_itens.variante_id` (0024) + `registrar_os` e `atualizar_os` (0025) baixam/estornam o estoque da variante.
+  - **Editar OS/orçamento com variante** (os 2 perfis): detalhe mostra a peça (aplicação+código); o modal "Corrigir" (Pátio **e** Falar) tem **adicionar item** + **seletor de variante com busca**; salvar recalcula no servidor e o card atualiza na hora. Preview "Total da venda" ao vivo (recalc no servidor); campo manual de "Total (R$)" removido — total é sempre a soma dos itens.
+  - **Funcionário muda status / entrega** via RPCs `SECURITY DEFINER` `mudar_status_os` e `entregar_os` (0026) — o UPDATE direto era barrado pela RLS (SELECT só-patrão); a entrega calcula a taxa por dentro (o funcionário não lê `taxas_pagamento`). Edição virou **Server Action** (`editarOS`) + `revalidatePath` pra a tela atualizar na hora.
+  - **Testes**: resolução 1/vários/zero/sem-marca/escolha/SKU-off/funcionário (`sku-voz`), baixa e estorno da variante, placa sem espaço, status/entrega do funcionário.
 
 ---
 
@@ -117,7 +123,7 @@ Alteram modelo de dados, onboarding e documentos. O CLAUDE.md é atualizado **de
 | Fase | Branch | Foco | Tipo |
 | --- | --- | --- | --- |
 | 1 ✅ | `f4-01-sku-modelo` (+ 1b funcionário) | Tabela `catalogo_variantes` + `empresas.sku_ativo` + segmentos + toggle/telas no Estoque (patrão e funcionário, sem custo) + migrações 0022/0023 | 🧱 fundação |
-| 2 | `f4-02-sku-voz` | Resolução de variante **no servidor** (IA nunca vê SKU) + cartão (1/vários/zero) | ✨ coração |
+| 2 ✅ | `f4-02-sku-voz` (+ 02b–02f) | Resolução de variante **no servidor** (IA nunca vê SKU) + cartão (1/vários/zero) + editar com variante (Pátio e Falar) + status/entrega do funcionário + migrações 0024/0025/0026 | ✨ coração |
 | 3 | `f4-03-compra-sob-demanda` | Custo da peça na OS pelos 3 caminhos; perfil sem saldo; funcionário informa custo da peça que comprou | ✨ melhoria |
 | 4 | `f4-04-recibo-entrega` | Recibo de entrega (PDF novo) + código nos PDFs | ✨ feature |
 

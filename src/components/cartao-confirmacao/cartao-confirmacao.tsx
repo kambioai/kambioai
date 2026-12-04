@@ -23,6 +23,11 @@ export interface DadosConfirmacao {
     quantidade: number;
     precoCentavos: number;
     foraDoCatalogo?: boolean;
+    // SKU (PLAN-4 Fase 2):
+    codigo?: string | null;
+    aplicacaoRotulo?: string | null;
+    opcoes?: { varianteId: string; rotulo: string; precoCentavos: number }[] | null;
+    semVariante?: boolean;
   }[];
   totalCentavos: number;
   custoCentavos: number;
@@ -36,6 +41,7 @@ export function CartaoConfirmacao({
   onConfirmar,
   onCorrigir,
   onCadastrarItem,
+  onEscolherVariante,
   onGerarPdf,
   gerandoPdf = false,
   salvando = false,
@@ -48,6 +54,8 @@ export function CartaoConfirmacao({
   onCorrigir?: () => void;
   /** M4.7: abre o cadastro do item fora do catálogo (índice do item). */
   onCadastrarItem?: (index: number) => void;
+  /** SKU (Fase 2): usuário escolhe a versão quando há mais de uma variante. */
+  onEscolherVariante?: (index: number, varianteId: string) => void;
   /** Fase 7: gera o PDF do orçamento/OS (só valores de venda). */
   onGerarPdf?: () => void;
   gerandoPdf?: boolean;
@@ -62,6 +70,11 @@ export function CartaoConfirmacao({
   const lucroCentavos =
     dados.totalCentavos - dados.custoCentavos - dados.taxaCentavos;
   const prejuizo = lucroCentavos < 0;
+  // SKU: enquanto houver item com mais de uma variante pro carro, o usuário
+  // precisa escolher a versão antes de salvar (o preço depende disso).
+  const precisaEscolher = dados.itens.some(
+    (it) => it.opcoes && it.opcoes.length > 0,
+  );
 
   // Linha do veículo: marca+modelo · ano · km · cliente (só o que tem).
   const linhaVeiculo = [
@@ -116,6 +129,44 @@ export function CartaoConfirmacao({
                   Cadastrar item
                 </button>
               </div>
+            ) : null}
+
+            {/* SKU: peça resolvida (aplicação + código) */}
+            {item.aplicacaoRotulo ? (
+              <p className="mt-1 text-legenda text-texto-secundario">
+                {item.aplicacaoRotulo}
+                {item.codigo ? ` · cód. ${item.codigo}` : ""}
+              </p>
+            ) : null}
+
+            {/* SKU: mais de uma versão pro carro → escolher */}
+            {item.opcoes && item.opcoes.length > 0 ? (
+              <div className="mt-1.5 space-y-1">
+                <span className="block text-legenda text-atencao">
+                  Qual versão do veículo?
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {item.opcoes.map((op) => (
+                    <button
+                      key={op.varianteId}
+                      type="button"
+                      onClick={() => onEscolherVariante?.(i, op.varianteId)}
+                      disabled={salvando}
+                      className="inline-flex items-center gap-1 rounded-full border border-principal px-2.5 py-1 text-legenda font-medium text-principal outline-none hover:bg-principal/5 focus-visible:ring-2 focus-visible:ring-principal disabled:opacity-60"
+                    >
+                      {op.rotulo} ·{" "}
+                      <ValorReais centavos={op.precoCentavos} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {/* SKU: sem peça cadastrada pro carro → preço padrão */}
+            {item.semVariante ? (
+              <p className="mt-1 text-legenda text-atencao">
+                Sem peça cadastrada pro veículo — usando o preço padrão.
+              </p>
             ) : null}
           </li>
         ))}
@@ -174,12 +225,19 @@ export function CartaoConfirmacao({
         </div>
       ) : null}
 
+      {precisaEscolher ? (
+        <div className="flex items-center gap-2 rounded-xl bg-atencao-fundo px-3 py-2 text-legenda text-atencao">
+          <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+          Escolha a versão da peça acima para fechar a conta.
+        </div>
+      ) : null}
+
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button
           variant="principal"
           className="w-full sm:flex-1"
           onClick={onConfirmar}
-          disabled={salvando || gerandoPdf}
+          disabled={salvando || gerandoPdf || precisaEscolher}
         >
           {salvando ? "Salvando..." : "Cadastrar agora"}
         </Button>

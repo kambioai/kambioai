@@ -1,12 +1,27 @@
 import { TelaFalar } from "@/components/tela-falar";
-import { lerLogoUrl } from "@/lib/dados";
+import {
+  lerLogoUrl,
+  listarCatalogo,
+  listarVariantesPorItemFuncionario,
+} from "@/lib/dados";
 
 export default async function FalarPatrao() {
-  const logoUrl = await lerLogoUrl();
+  const [logoUrl, catalogoRaw, variantesPorItem] = await Promise.all([
+    lerLogoUrl(),
+    listarCatalogo(),
+    listarVariantesPorItemFuncionario(),
+  ]);
+  const catalogo = catalogoRaw.map((c) => ({
+    id: c.id,
+    nome: c.nome,
+    tipo: c.tipo,
+  }));
   return (
     <TelaFalar
       logoUrl={logoUrl}
       podeEditarLogo
+      catalogo={catalogo}
+      variantesPorItem={variantesPorItem}
       exemplos={[
         {
           tipo: "OS",

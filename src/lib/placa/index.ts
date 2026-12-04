@@ -14,10 +14,11 @@ export function normalizarPlaca(placa: string): string {
 /**
  * Placa só em MAIÚSCULAS, SEM validar formato (PLAN-2 Fase 8): o usuário pode
  * falar uma placa fora do padrão (ex.: "SSW 00") e ela sobe assim mesmo pra ser
- * corrigida no cartão. Mantém só o "capslock" e tira espaços nas pontas.
+ * corrigida no cartão. Tira TODOS os espaços — o Whisper às vezes transcreve a
+ * placa soletrada ("S R T Y 78 00") e placa nunca tem espaço. (PLAN-4 Fase 2c.)
  */
 export function placaMaiuscula(placa: string): string {
-  return placa.trim().toUpperCase();
+  return placa.toUpperCase().replace(/\s+/g, "");
 }
 
 /** Placa válida no formato Mercosul ou antigo. */
