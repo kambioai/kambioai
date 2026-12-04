@@ -156,6 +156,115 @@ export async function listarCatalogo(): Promise<ItemCatalogoMock[]> {
   }));
 }
 
+// ----- SKU: peças por carro/ano (PLAN-4 Fase 1) -----
+
+/** Liga/desliga do controle por peça/aplicação (SKU) da oficina. */
+export async function lerSkuAtivo(): Promise<boolean> {
+  const sb = await criarClienteServidor();
+  const { data } = await sb
+    .from("empresas")
+    .select("sku_ativo")
+    .limit(1)
+    .maybeSingle();
+  return data?.sku_ativo ?? false;
+}
+
+export interface VarianteCatalogo {
+  id: string;
+  itemId: string;
+  marca: string;
+  modelo: string;
+  anoDe: number | null;
+  anoAte: number | null;
+  motorVersao: string | null;
+  codigo: string | null;
+  custoCentavos: number;
+  precoCentavos: number;
+  estoque: number;
+  estoqueMinimo: number;
+}
+
+/** Variantes agrupadas por item — leitura do PATRÃO (com custo). */
+export async function listarVariantesPorItem(): Promise<
+  Record<string, VarianteCatalogo[]>
+> {
+  const sb = await criarClienteServidor();
+  const { data } = await sb
+    .from("catalogo_variantes")
+    .select(
+      "id, item_id, marca, modelo, ano_de, ano_ate, motor_versao, codigo, custo, preco, estoque, estoque_minimo",
+    )
+    .order("marca");
+  const mapa: Record<string, VarianteCatalogo[]> = {};
+  for (const v of data ?? []) {
+    (mapa[v.item_id] ??= []).push({
+      id: v.id,
+      itemId: v.item_id,
+      marca: v.marca,
+      modelo: v.modelo,
+      anoDe: v.ano_de,
+      anoAte: v.ano_ate,
+      motorVersao: v.motor_versao,
+      codigo: v.codigo,
+      custoCentavos: v.custo,
+      precoCentavos: v.preco,
+      estoque: v.estoque,
+      estoqueMinimo: v.estoque_minimo,
+    });
+  }
+  return mapa;
+}
+
+export interface VarianteFuncionario {
+  id: string;
+  itemId: string;
+  marca: string;
+  modelo: string;
+  anoDe: number | null;
+  anoAte: number | null;
+  motorVersao: string | null;
+  codigo: string | null;
+  precoCentavos: number;
+  estoque: number;
+  estoqueMinimo: number;
+}
+
+/** Variantes pela VIEW do funcionário — SEM custo (CLAUDE.md §4/§11). */
+export async function listarVariantesFuncionario(): Promise<
+  VarianteFuncionario[]
+> {
+  const sb = await criarClienteServidor();
+  const { data } = await sb
+    .from("vw_catalogo_variantes_funcionario")
+    .select(
+      "id, item_id, marca, modelo, ano_de, ano_ate, motor_versao, codigo, preco, estoque, estoque_minimo",
+    )
+    .order("marca");
+  return (data ?? []).map((v) => ({
+    id: v.id ?? "",
+    itemId: v.item_id ?? "",
+    marca: v.marca ?? "",
+    modelo: v.modelo ?? "",
+    anoDe: v.ano_de,
+    anoAte: v.ano_ate,
+    motorVersao: v.motor_versao,
+    codigo: v.codigo,
+    precoCentavos: v.preco ?? 0,
+    estoque: v.estoque ?? 0,
+    estoqueMinimo: v.estoque_minimo ?? 0,
+  }));
+}
+
+/** Variantes do funcionário agrupadas por item (sem custo). */
+export async function listarVariantesPorItemFuncionario(): Promise<
+  Record<string, VarianteFuncionario[]>
+> {
+  const lista = await listarVariantesFuncionario();
+  const mapa: Record<string, VarianteFuncionario[]> = {};
+  for (const v of lista) (mapa[v.itemId] ??= []).push(v);
+  return mapa;
+}
+
 export async function listarVeiculos(): Promise<VeiculoMock[]> {
   const sb = await criarClienteServidor();
   const { data } = await sb

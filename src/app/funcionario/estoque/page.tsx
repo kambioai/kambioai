@@ -1,10 +1,19 @@
 import { EstoqueFuncionario } from "@/components/estoque-funcionario";
-import { listarCatalogoFuncionario } from "@/lib/dados";
+import {
+  lerSkuAtivo,
+  listarCatalogoFuncionario,
+  listarVariantesPorItemFuncionario,
+} from "@/lib/dados";
 
-// Consulta de estoque do funcionário: só quantidade e preço de venda,
-// sem custo nem lucro. O funcionário não ajusta estoque — só avisa falta.
+// Consulta de estoque do funcionário: só quantidade e preço de venda, sem custo
+// nem lucro. Com o SKU ligado (configurado pelo patrão), ele também cadastra a
+// peça por carro/ano — código, preço de venda e estoque, nunca custo (§11).
 export default async function EstoqueFuncionarioPage() {
-  const itens = await listarCatalogoFuncionario();
+  const [itens, skuAtivo, variantesPorItem] = await Promise.all([
+    listarCatalogoFuncionario(),
+    lerSkuAtivo(),
+    listarVariantesPorItemFuncionario(),
+  ]);
 
   return (
     <section className="space-y-5">
@@ -15,7 +24,11 @@ export default async function EstoqueFuncionarioPage() {
         Veja o que tem e o preço de venda. Faltando algo? Toque em “Avisar
         falta”.
       </p>
-      <EstoqueFuncionario itens={itens} />
+      <EstoqueFuncionario
+        itens={itens}
+        skuAtivo={skuAtivo}
+        variantesPorItem={variantesPorItem}
+      />
     </section>
   );
 }

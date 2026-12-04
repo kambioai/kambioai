@@ -1,8 +1,12 @@
 import { GerenciarEstoque } from "@/components/estoque/gerenciar-estoque";
-import { listarCatalogo } from "@/lib/dados";
+import { lerSkuAtivo, listarCatalogo, listarVariantesPorItem } from "@/lib/dados";
 
 export default async function Estoque() {
-  const itens = await listarCatalogo();
+  const [itens, skuAtivo, variantesPorItem] = await Promise.all([
+    listarCatalogo(),
+    lerSkuAtivo(),
+    listarVariantesPorItem(),
+  ]);
 
   return (
     <section className="space-y-5">
@@ -13,7 +17,11 @@ export default async function Estoque() {
         Adicione, edite ou remova itens a qualquer momento — tudo é salvo na
         hora.
       </p>
-      <GerenciarEstoque itens={itens} />
+      <GerenciarEstoque
+        itens={itens}
+        skuAtivo={skuAtivo}
+        variantesPorItem={variantesPorItem}
+      />
     </section>
   );
 }

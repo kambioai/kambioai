@@ -1,12 +1,16 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Check, Search } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
-import type { ItemCatalogoFuncionario } from "@/lib/dados";
+import { VariantesItemFuncionario } from "@/components/estoque/variantes-item-funcionario";
+import type {
+  ItemCatalogoFuncionario,
+  VarianteFuncionario,
+} from "@/lib/dados";
 import { avisarFalta as avisarFaltaAcao } from "@/server/funcionario";
 import { cn } from "@/lib/utils";
 import type { TipoItem } from "@/types";
@@ -18,8 +22,12 @@ import type { TipoItem } from "@/types";
  */
 export function EstoqueFuncionario({
   itens,
+  skuAtivo = false,
+  variantesPorItem = {},
 }: {
   itens: ItemCatalogoFuncionario[];
+  skuAtivo?: boolean;
+  variantesPorItem?: Record<string, VarianteFuncionario[]>;
 }) {
   const [aba, setAba] = useState<TipoItem>("produto");
   const [busca, setBusca] = useState("");
@@ -76,6 +84,8 @@ export function EstoqueFuncionario({
               item={item}
               avisado={avisados.has(item.id)}
               ocupado={ocupado === item.id}
+              skuAtivo={skuAtivo}
+              variantes={variantesPorItem[item.id] ?? []}
               onAvisar={() => avisarFalta(item.id, item.nome)}
             />
           ))}
@@ -89,14 +99,22 @@ function ItemLinha({
   item,
   avisado,
   ocupado,
+  skuAtivo,
+  variantes,
   onAvisar,
 }: {
   item: ItemCatalogoFuncionario;
   avisado: boolean;
   ocupado: boolean;
+  skuAtivo: boolean;
+  variantes: VarianteFuncionario[];
   onAvisar: () => void;
 }) {
   const baixo = item.tipo === "produto" && item.estoque <= item.estoqueMinimo;
+  const [pecasAbertas, setPecasAbertas] = useState(false);
+  // Peças por carro/ano: só com SKU ligado, em produto. O funcionário cadastra
+  // código/preço/estoque — nunca custo (CLAUDE.md §11).
+  const mostrarPecas = skuAtivo && item.tipo === "produto";
 
   return (
     <li className="rounded-2xl border border-linha bg-superficie p-4">
@@ -143,6 +161,32 @@ function ItemLinha({
           )
         ) : null}
       </div>
+
+      {mostrarPecas ? (
+        <div className="mt-3 border-t border-linha pt-3">
+          <button
+            type="button"
+            onClick={() => setPecasAbertas((v) => !v)}
+            aria-expanded={pecasAbertas}
+            className="flex w-full items-center justify-between gap-2 text-legenda font-medium text-principal outline-none focus-visible:underline"
+          >
+            Peças por carro/ano
+            {variantes.length ? ` (${variantes.length})` : ""}
+            <ChevronDown
+              className={cn(
+                "h-4 w-4 transition-transform",
+                pecasAbertas ? "rotate-180" : "",
+              )}
+              aria-hidden="true"
+            />
+          </button>
+          {pecasAbertas ? (
+            <div className="mt-2">
+              <VariantesItemFuncionario itemId={item.id} variantes={variantes} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </li>
   );
 }
