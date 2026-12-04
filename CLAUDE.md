@@ -328,6 +328,8 @@ O funcionário **lança e consulta**; só o patrão **vê dinheiro e muda regras
 
 A tabela completa está no PRD §"Permissões por perfil". **Toda permissão é checada no banco (RLS/views) E no servidor.**
 
+**Compra sob demanda (PLAN-4 Fase 3):** quem compra a peça na autopeças registra o **custo pago na peça** por 3 caminhos: (a) **na fala** ("paguei 80 na peça" → `custo_avulso`); (b) **no editor** (campo "Paguei na peça R$" por item no `ModalCorrigir`, usado na voz e no Pátio); (c) "comprei a peça por X" na voz vira a OS/orçamento com esse custo. O **funcionário informa o custo** da peça que comprou (grava em `os_itens.custo`) mas **nunca vê custo/lucro** no cartão/editor. O custo pago **sobrepõe** o custo do catálogo só naquela OS; a margem (`preço − custo`) é calculada no servidor e aparece no painel. Esse perfil **não precisa de saldo de estoque** — a peça nasce e sai na mesma OS (funciona com ou sem SKU).
+
 **Editar OS/orçamento (PLAN-3 Fase 4):** clicar numa OS (os dois perfis) abre o detalhe; o botão **Editar** abre o mesmo modal da voz (placa, quantidade, pagamento, **adicionar item do catálogo**). O servidor **recalcula** total/custo/taxa/lucro e grava via a função transacional **`atualizar_os`** (estorna estoque dos itens antigos → troca itens → baixa o novo → auditoria pelo trigger). Funcionário edita **só os próprios** lançamentos e **não em dia fechado** — barrado na rota `api/os/editar` **e** no banco (checagem de autoria na RPC + trigger `bloquear_dia_fechado`); e nunca vê custo/lucro (detalhe e editor via views).
 
 ---
