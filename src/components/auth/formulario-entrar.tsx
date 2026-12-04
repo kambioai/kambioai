@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
+import { CampoSenha } from "@/components/auth/campo-senha";
 import { CampoTexto } from "@/components/auth/campo-texto";
 import { Button } from "@/components/ui/button";
 import { rotaPorPapel } from "@/lib/auth/rota-por-papel";
@@ -59,9 +60,8 @@ export function FormularioEntrar() {
         erro={errors.email?.message}
         {...register("email")}
       />
-      <CampoTexto
+      <CampoSenha
         label="Senha"
-        type="password"
         autoComplete="current-password"
         placeholder="••••••••"
         erro={errors.senha?.message}
