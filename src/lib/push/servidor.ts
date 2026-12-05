@@ -28,11 +28,26 @@ export function pushConfigurado(): boolean {
   );
 }
 
+/**
+ * O web-push exige que o "subject" do VAPID seja uma URL (`https://`) ou um
+ * `mailto:`. Em produção a env `VAPID_SUBJECT` às vezes vem como e-mail puro
+ * (ex.: `contato@dominio.com`), o que fazia o `setVapidDetails` lançar
+ * "Vapid subject is not a valid URL" e derrubar TODO o envio de push (lembretes,
+ * resumo do dia, avisos). Normalizamos: e-mail puro ganha `mailto:`; URL/mailto
+ * já válidos passam direto.
+ */
+function subjectVapid(): string {
+  const bruto = (process.env.VAPID_SUBJECT || "").trim();
+  if (!bruto) return "mailto:contato@kambio.com.br";
+  if (/^(mailto:|https?:\/\/)/i.test(bruto)) return bruto;
+  return `mailto:${bruto}`;
+}
+
 function garantirConfig(): boolean {
   if (configurado) return true;
   if (!pushConfigurado()) return false;
   webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT || "mailto:contato@kambio.com.br",
+    subjectVapid(),
     process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY as string,
     process.env.VAPID_PRIVATE_KEY as string,
   );
