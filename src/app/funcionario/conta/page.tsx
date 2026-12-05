@@ -1,6 +1,7 @@
 import { ClipboardList } from "lucide-react";
 
 import { BotaoSair } from "@/components/auth/botao-sair";
+import { BotaoApp } from "@/components/pwa/botao-app";
 import { AtivarPush } from "@/components/push/ativar-push";
 import { Button } from "@/components/ui/button";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
@@ -24,9 +25,12 @@ export default async function ContaFuncionario() {
 
   return (
     <section className="space-y-5">
-      <h1 className="font-grotesk text-titulo font-bold text-principal">
-        Conta
-      </h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-grotesk text-titulo font-bold text-principal">
+          Conta
+        </h1>
+        <BotaoApp />
+      </div>
 
       <Cartao>
         <CartaoTitulo>Você</CartaoTitulo>
