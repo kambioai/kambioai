@@ -1070,7 +1070,7 @@ function EntradaInteiro({
   onChange: (valor: number) => void;
 }) {
   return (
-    <label className="block space-y-1.5">
+    <label className="flex h-full flex-col space-y-1.5">
       <span className="block text-legenda font-medium text-texto">{label}</span>
       <input
         type="number"
@@ -1081,7 +1081,7 @@ function EntradaInteiro({
         onChange={(e) =>
           onChange(Math.max(0, Math.floor(Number(e.target.value) || 0)))
         }
-        className="h-12 w-full rounded-xl border border-linha bg-superficie px-3 text-corpo text-texto outline-none focus-visible:ring-2 focus-visible:ring-principal"
+        className="mt-auto h-12 w-full rounded-xl border border-linha bg-superficie px-3 text-corpo text-texto outline-none focus-visible:ring-2 focus-visible:ring-principal"
       />
     </label>
   );
