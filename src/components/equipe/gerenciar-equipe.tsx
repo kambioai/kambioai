@@ -401,7 +401,7 @@ function ConviteCard({
         <input
           readOnly
           value={link}
-          className="h-11 flex-1 rounded-xl border border-linha bg-fundo px-3 text-legenda text-texto-secundario outline-none"
+          className="h-11 min-w-0 flex-1 rounded-xl border border-linha bg-fundo px-3 text-legenda text-texto-secundario outline-none"
           onFocus={(e) => e.currentTarget.select()}
         />
         <Button
