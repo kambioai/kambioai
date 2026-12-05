@@ -1070,8 +1070,10 @@ function EntradaInteiro({
   onChange: (valor: number) => void;
 }) {
   return (
-    <label className="flex h-full flex-col space-y-1.5">
-      <span className="block text-legenda font-medium text-texto">{label}</span>
+    <label className="flex h-full flex-col">
+      <span className="mb-1.5 block text-legenda font-medium text-texto">
+        {label}
+      </span>
       <input
         type="number"
         min={0}
