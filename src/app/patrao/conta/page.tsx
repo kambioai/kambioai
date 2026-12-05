@@ -5,6 +5,7 @@ import {
 import { GerenciarPlano } from "@/components/assinatura/gerenciar-plano";
 import { BotaoSair } from "@/components/auth/botao-sair";
 import { DadosLgpd } from "@/components/conta/dados-lgpd";
+import { BotaoApp } from "@/components/pwa/botao-app";
 import { AtivarPush } from "@/components/push/ativar-push";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
@@ -49,9 +50,12 @@ export default async function Conta() {
 
   return (
     <section className="space-y-5">
-      <h1 className="font-grotesk text-titulo font-bold text-principal">
-        Conta
-      </h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-grotesk text-titulo font-bold text-principal">
+          Conta
+        </h1>
+        <BotaoApp />
+      </div>
 
       <Cartao>
         <CartaoTitulo>Assinatura</CartaoTitulo>

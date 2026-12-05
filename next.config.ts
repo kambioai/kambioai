@@ -17,6 +17,14 @@ const nextConfig: NextConfig = {
     "/api/pdf": ["./src/lib/pdf/fontes/**/*"],
   },
 
+  // Versão do app exposta ao navegador (PWA: botão Baixar app/Atualizar). Na
+  // Vercel vira o SHA do commit; local fica "dev". O /api/versao devolve o mesmo
+  // valor em runtime — quando sobe um deploy novo, os dois divergem e o botão
+  // oferece "Atualizar".
+  env: {
+    NEXT_PUBLIC_APP_VERSION: process.env.VERCEL_GIT_COMMIT_SHA ?? "dev",
+  },
+
   experimental: {
     // Navegação instantânea durante o uso (PLAN-2 Fase 2 / P4): mantém os
     // segmentos já visitados no Router Cache do cliente por um tempo, então
