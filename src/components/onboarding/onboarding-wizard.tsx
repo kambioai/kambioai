@@ -3,6 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, Plus, Trash2, UserPlus } from "lucide-react";
 
+import { BaixarAppOnboarding } from "@/components/pwa/baixar-app-onboarding";
 import { Button } from "@/components/ui/button";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { custosFixosPadrao } from "@/lib/onboarding/modelos-catalogo";
@@ -45,6 +46,7 @@ const PASSOS = [
   "Custos e taxas",
   "Convidar equipe",
   "Primeira venda",
+  "Baixar o app",
 ] as const;
 
 const SEGMENTOS = Object.keys(rotuloSegmento) as Segmento[];
@@ -94,6 +96,9 @@ export function OnboardingWizard({
   const [planoLocal, setPlanoLocal] = useState<Plano>(plano);
   const [funcionarios, setFuncionarios] = useState<FuncionarioEditavel[]>([]);
   const [equipeMsg, setEquipeMsg] = useState<string | null>(null);
+
+  // Passo 7 — baixar o app (obrigatório). Só libera o "Salvar" quando instalado.
+  const [appPronto, setAppPronto] = useState(false);
 
   const total = PASSOS.length;
   const progresso = Math.round(((passo + 1) / total) * 100);
@@ -826,11 +831,14 @@ export function OnboardingWizard({
             </p>
           ) : null}
           <p className="max-w-sm text-corpo text-texto-secundario">
-            Tudo pronto! Salve e registre sua primeira venda agora mesmo, clique
-            em “Salvar e ir para o painel”.
+            Quase lá! Falta só um passo: instalar o app no seu celular pra
+            receber os avisos. Toque em “Continuar”.
           </p>
         </div>
       ) : null}
+
+      {/* Passo 7 — baixar o app (obrigatório) */}
+      {passo === 7 ? <BaixarAppOnboarding onPronto={setAppPronto} /> : null}
 
       {/* Navegação */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-linha pt-5">
@@ -897,7 +905,11 @@ export function OnboardingWizard({
               {ocupado ? "Enviando..." : "Continuar"}
             </Button>
           ) : passo === 6 ? (
-            <Button onClick={concluir} disabled={ocupado}>
+            <Button onClick={() => setPasso(7)} disabled={ocupado}>
+              Continuar
+            </Button>
+          ) : passo === 7 ? (
+            <Button onClick={concluir} disabled={ocupado || !appPronto}>
               {ocupado ? "Salvando..." : "Salvar e ir para o painel"}
             </Button>
           ) : (

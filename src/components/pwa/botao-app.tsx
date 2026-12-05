@@ -1,9 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Download, RefreshCw, Share, X } from "lucide-react";
+import { Download, RefreshCw, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  ehIOS,
+  rodandoInstalado,
+  type PromptInstalar,
+} from "@/components/pwa/instalar";
+import { InstrucoesInstalar } from "@/components/pwa/instrucoes-instalar";
 
 // Botão único do topo da Conta (patrão e funcionário):
 //  - "Baixar app": instala o PWA. Android/Chrome/Edge usam o prompt nativo
@@ -15,32 +21,7 @@ import { Button } from "@/components/ui/button";
 //    tocar, recarrega já na versão nova.
 // Dentro do app já instalado (standalone) e sem atualização, não mostra nada.
 
-type PromptInstalar = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-};
-
 const VERSAO_CARREGADA = process.env.NEXT_PUBLIC_APP_VERSION ?? "dev";
-
-function ehIOS(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent;
-  const iPhoneIPad = /iphone|ipad|ipod/i.test(ua);
-  // iPad recente se declara "Macintosh"; separa pelo toque.
-  const iPadDesktop =
-    /Macintosh/.test(ua) &&
-    typeof document !== "undefined" &&
-    "ontouchend" in document;
-  return iPhoneIPad || iPadDesktop;
-}
-
-function rodandoInstalado(): boolean {
-  if (typeof window === "undefined") return false;
-  const standalone = window.matchMedia("(display-mode: standalone)").matches;
-  const iosStandalone =
-    (navigator as unknown as { standalone?: boolean }).standalone === true;
-  return standalone || iosStandalone;
-}
 
 export function BotaoApp() {
   const [montado, setMontado] = useState(false);
@@ -190,55 +171,7 @@ function AjudaInstalar({
           </button>
         </div>
 
-        {ios ? (
-          <ol className="space-y-3 text-corpo text-texto">
-            <li className="flex items-start gap-2">
-              <span className="font-bold text-principal">1.</span>
-              <span className="inline-flex flex-wrap items-center gap-1">
-                Toque no botão{" "}
-                <Share
-                  className="inline h-4 w-4 text-principal"
-                  aria-hidden="true"
-                />
-                <strong>Compartilhar</strong> (embaixo, no Safari).
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="font-bold text-principal">2.</span>
-              <span>
-                Role e toque em <strong>Adicionar à Tela de Início</strong>.
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="font-bold text-principal">3.</span>
-              <span>
-                Toque em <strong>Adicionar</strong>. Pronto — o Kambio fica na
-                tela do seu celular.
-              </span>
-            </li>
-          </ol>
-        ) : (
-          <ol className="space-y-3 text-corpo text-texto">
-            <li className="flex items-start gap-2">
-              <span className="font-bold text-principal">1.</span>
-              <span>
-                Abra o menu do navegador (<strong>⋮</strong> ou{" "}
-                <strong>Compartilhar</strong>).
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="font-bold text-principal">2.</span>
-              <span>
-                Toque em <strong>Instalar app</strong> (ou{" "}
-                <strong>Adicionar à tela inicial</strong>).
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="font-bold text-principal">3.</span>
-              <span>Confirme. O Kambio vai pra tela do seu aparelho.</span>
-            </li>
-          </ol>
-        )}
+        <InstrucoesInstalar ios={ios} />
 
         <Button className="mt-4 w-full" onClick={aoFechar}>
           Entendi
