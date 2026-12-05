@@ -464,7 +464,7 @@ export function OnboardingWizard({
                     onChange={(e) => atualizarNome(item.chave, e.target.value)}
                     placeholder="Nome do item"
                     aria-label="Nome do item"
-                    className="h-11 flex-1 rounded-xl border border-linha bg-superficie px-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal"
+                    className="h-11 min-w-0 flex-1 rounded-xl border border-linha bg-superficie px-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal"
                   />
                   <button
                     type="button"
@@ -631,7 +631,7 @@ export function OnboardingWizard({
                         placeholder="Nome do custo"
                         aria-label="Nome do custo"
                         aria-invalid={nomeVazio}
-                        className={`h-12 flex-1 rounded-xl border bg-superficie px-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal ${
+                        className={`h-12 min-w-0 flex-1 rounded-xl border bg-superficie px-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal ${
                           nomeVazio ? "border-erro ring-1 ring-erro" : "border-linha"
                         }`}
                       />

@@ -41,7 +41,11 @@ export const viewport: Viewport = {
   themeColor: "#0F2A4A",
   width: "device-width",
   initialScale: 1,
+  // Zoom desligado em todo o app (navegador E app instalado): evita o zoom
+  // automático no foco de campo e o pinça-zoom que desenquadram as telas. Decisão
+  // do dono — o app é feito pra caber em 360px sem precisar de zoom.
   maximumScale: 1,
+  userScalable: false,
 };
 
 export default function RootLayout({
