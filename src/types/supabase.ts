@@ -506,6 +506,7 @@ export type Database = {
           onboarding_completo: boolean
           plano: Database["public"]["Enums"]["plano"]
           segmento: Database["public"]["Enums"]["segmento"]
+          segmento_livre: string | null
           sku_ativo: boolean
           status_assinatura: Database["public"]["Enums"]["status_assinatura"]
           stripe_customer_id: string | null
@@ -522,6 +523,7 @@ export type Database = {
           onboarding_completo?: boolean
           plano?: Database["public"]["Enums"]["plano"]
           segmento: Database["public"]["Enums"]["segmento"]
+          segmento_livre?: string | null
           sku_ativo?: boolean
           status_assinatura?: Database["public"]["Enums"]["status_assinatura"]
           stripe_customer_id?: string | null
@@ -538,6 +540,7 @@ export type Database = {
           onboarding_completo?: boolean
           plano?: Database["public"]["Enums"]["plano"]
           segmento?: Database["public"]["Enums"]["segmento"]
+          segmento_livre?: string | null
           sku_ativo?: boolean
           status_assinatura?: Database["public"]["Enums"]["status_assinatura"]
           stripe_customer_id?: string | null
@@ -1351,6 +1354,7 @@ export type Database = {
           p_cidade: string
           p_nome: string
           p_segmento: Database["public"]["Enums"]["segmento"]
+          p_segmento_livre?: string | null
         }
         Returns: string
       }
@@ -1442,6 +1446,7 @@ export type Database = {
         | "autoeletrica"
         | "mecanica_diesel"
         | "ar_condicionado"
+        | "outro"
       status_assinatura:
         | "ativa"
         | "teste"
@@ -1602,6 +1607,7 @@ export const Constants = {
         "autoeletrica",
         "mecanica_diesel",
         "ar_condicionado",
+        "outro",
       ],
       status_assinatura: [
         "ativa",

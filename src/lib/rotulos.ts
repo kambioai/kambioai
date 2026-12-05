@@ -42,6 +42,7 @@ export const rotuloSegmento: Record<Segmento, string> = {
   autoeletrica: "Autoelétrica",
   mecanica_diesel: "Mecânica diesel",
   ar_condicionado: "Ar-condicionado automotivo",
+  outro: "Outro",
 };
 
 export type StatusAssinatura =

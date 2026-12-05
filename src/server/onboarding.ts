@@ -4,27 +4,36 @@ import { z } from "zod";
 
 import { enviarEmail, urlApp } from "@/lib/email/cliente";
 import { EmailBoasVindas } from "@/lib/email/templates/boas-vindas";
+import { segmentoLivreValido } from "@/lib/onboarding/segmento";
 import { criarClienteServidor } from "@/lib/supabase/server";
 
 // Escrita sensível do onboarding (CLAUDE.md §3): roda no SERVIDOR, com a sessão
 // do usuário (sob RLS), validando tudo com Zod. Dinheiro em centavos.
 
-const empresaSchema = z.object({
-  nome: z.string().min(2, "Informe o nome da oficina."),
-  cidade: z.string().min(2, "Informe a cidade."),
-  segmento: z.enum([
-    "oficina_moto",
-    "mecanica",
-    "funilaria",
-    "estetica",
-    "troca_oleo",
-    "borracharia",
-    "auto_center",
-    "autoeletrica",
-    "mecanica_diesel",
-    "ar_condicionado",
-  ]),
-});
+const empresaSchema = z
+  .object({
+    nome: z.string().min(2, "Informe o nome da oficina."),
+    cidade: z.string().min(2, "Informe a cidade."),
+    segmento: z.enum([
+      "oficina_moto",
+      "mecanica",
+      "funilaria",
+      "estetica",
+      "troca_oleo",
+      "borracharia",
+      "auto_center",
+      "autoeletrica",
+      "mecanica_diesel",
+      "ar_condicionado",
+      "outro",
+    ]),
+    // Só usado quando segmento = "outro": o patrão digita o próprio segmento.
+    segmentoLivre: z.string().trim().max(60).optional(),
+  })
+  .refine((d) => d.segmento !== "outro" || segmentoLivreValido(d.segmentoLivre), {
+    message: "Digite o segmento da sua oficina.",
+    path: ["segmentoLivre"],
+  });
 
 const itemSchema = z.object({
   nome: z.string().min(1),
@@ -68,11 +77,23 @@ export async function criarEmpresa(
   if (!parsed.success) return { ok: false, erro: "Dados da empresa inválidos." };
 
   const sb = await criarClienteServidor();
-  const { data, error } = await sb.rpc("criar_empresa_onboarding", {
-    p_nome: parsed.data.nome,
-    p_cidade: parsed.data.cidade,
-    p_segmento: parsed.data.segmento,
-  });
+  // Retrocompatível: só envia o 4º parâmetro (segmento livre) quando é "outro".
+  // Para os segmentos prontos, manda só os 3 originais — assim o cadastro segue
+  // funcionando mesmo antes da migração 0027 ser aplicada no banco.
+  const args =
+    parsed.data.segmento === "outro"
+      ? {
+          p_nome: parsed.data.nome,
+          p_cidade: parsed.data.cidade,
+          p_segmento: parsed.data.segmento,
+          p_segmento_livre: parsed.data.segmentoLivre?.trim() ?? null,
+        }
+      : {
+          p_nome: parsed.data.nome,
+          p_cidade: parsed.data.cidade,
+          p_segmento: parsed.data.segmento,
+        };
+  const { data, error } = await sb.rpc("criar_empresa_onboarding", args);
   if (error || !data) {
     return { ok: false, erro: "Não consegui criar a oficina. Tente de novo." };
   }

@@ -121,6 +121,8 @@ export const modelosCatalogo: Record<Segmento, ModeloItem[]> = {
     s("Higienização do ar", 12000),
     s("Carga de gás", 15000),
   ],
+  // Segmento "Outro": sem catálogo-modelo — o patrão monta o catálogo na mão.
+  outro: [],
 };
 
 export interface ModeloCusto {

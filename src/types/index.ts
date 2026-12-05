@@ -13,7 +13,8 @@ export type Segmento =
   | "auto_center"
   | "autoeletrica"
   | "mecanica_diesel"
-  | "ar_condicionado";
+  | "ar_condicionado"
+  | "outro";
 
 export type TipoItem = "produto" | "servico";
 
