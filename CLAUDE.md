@@ -126,7 +126,7 @@ Regras gerais:
 
 | Tabela | O que guarda | Campos principais |
 | --- | --- | --- |
-| `empresas` | Cada oficina assinante | `nome`, `segmento`, `cidade`, `plano`, `status_assinatura`, `stripe_customer_id`, `logo_path` |
+| `empresas` | Cada oficina assinante | `nome`, `segmento`, `segmento_livre` (texto livre quando `segmento = 'outro'`), `cidade`, `plano`, `status_assinatura`, `stripe_customer_id`, `logo_path` |
 | `membros` | Quem acessa cada empresa | `usuario_id`, `empresa_id`, `papel` (`patrao`\|`funcionario`), `ativo` |
 | `clientes` | Clientes da oficina | `nome`, `telefone`, `empresa_id` |
 | `veiculos` | Veículos dos clientes | `placa` (única por empresa), `marca`, `modelo`, `ano`, `cor`, `km`, `cliente_id`, `empresa_id` |
@@ -161,7 +161,7 @@ Regras gerais:
 É a **função 1 do App do patrão** (PRD §"App do patrão" §1) e **destrava o resto do sistema**. **Empresa, catálogo e custos/taxas são obrigatórios**; **só o estoque pode ser feito depois** (inclusive pelo funcionário — informar quantidade não revela custo). Acontece logo depois de assinar.
 
 1. **Conta**: nome, celular, e-mail, senha.
-2. **Empresa**: nome, cidade, **segmento** (oficina de moto, mecânica, funilaria, estética, troca de óleo, borracharia…).
+2. **Empresa**: nome, cidade, **segmento** (oficina de moto, mecânica, funilaria, estética, troca de óleo, borracharia…). **"Outro" (PLAN-5 Fase 1):** se nenhum segmento serve, o patrão escolhe **"Outro"** e **digita** o próprio (campo obrigatório — bloqueia o avanço se vazio, igual às demais validações). Guarda em `empresas.segmento_livre` com `segmento = 'outro'`; nesse caso o catálogo-modelo começa **vazio** (monta na mão). Migração **0027**.
 3. **Catálogo modelo do segmento**: o sistema carrega um catálogo pronto do segmento (serviços + peças comuns). O patrão **não começa do zero** — só ajusta custo e preço e apaga o que não usa. (O catálogo modelo é mantido pelo admin — ver §5 do Painel admin no PRD; carregado na criação da empresa, empresas existentes não são alteradas depois.)
 4. **Completar o catálogo**: **digitando** (adicionar/editar itens na mão) agora; **falando** ("pneu 90/90, paguei 100, vendo a 150, tenho 6") a partir da Fase 8 (reusa o pipeline de voz). **Obrigatório.**
 5. **Estoque**: quantidade atual e **mínimo** de cada produto (alimenta o alerta de reposição). **Pode ser feito depois** — o patrão pula no onboarding e completa mais tarde; o funcionário pode fazer a contagem (não vê custo).

@@ -6,6 +6,7 @@ import { ArrowLeft, Check, Plus, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { custosFixosPadrao } from "@/lib/onboarding/modelos-catalogo";
+import { segmentoLivreValido } from "@/lib/onboarding/segmento";
 import { rotuloSegmento } from "@/lib/rotulos";
 import { criarEmpresa, salvarConfiguracaoInicial } from "@/server/onboarding";
 import { atualizarParaPro, criarAssinatura } from "@/server/assinatura";
@@ -72,6 +73,8 @@ export function OnboardingWizard({
   const [nome, setNome] = useState("");
   const [cidade, setCidade] = useState("");
   const [segmento, setSegmento] = useState<Segmento>("oficina_moto");
+  // Só aparece/vale quando o segmento é "outro" (o patrão digita o próprio).
+  const [segmentoLivre, setSegmentoLivre] = useState("");
 
   // Passo 1/2 — catálogo e estoque
   const [itens, setItens] = useState<ItemEditavel[]>([]);
@@ -128,8 +131,19 @@ export function OnboardingWizard({
 
   async function concluirEmpresa() {
     setErro(null);
+    // "Outro" só avança com o segmento digitado (mesmo bloqueio das demais
+    // validações obrigatórias do onboarding).
+    if (segmento === "outro" && !segmentoLivreValido(segmentoLivre)) {
+      setErro("Digite o segmento da sua oficina para continuar.");
+      return;
+    }
     setOcupado(true);
-    const r = await criarEmpresa({ nome, cidade, segmento });
+    const r = await criarEmpresa({
+      nome,
+      cidade,
+      segmento,
+      segmentoLivre: segmento === "outro" ? segmentoLivre.trim() : undefined,
+    });
     setOcupado(false);
     if (!r.ok) {
       setErro(r.erro);
@@ -368,6 +382,18 @@ export function OnboardingWizard({
               ))}
             </select>
           </Campo>
+          {segmento === "outro" ? (
+            <Campo label="Qual o segmento da sua oficina?">
+              <input
+                value={segmentoLivre}
+                onChange={(e) => setSegmentoLivre(e.target.value)}
+                placeholder="Ex.: Retífica de motores"
+                maxLength={60}
+                aria-label="Segmento da oficina"
+                className={entradaClasse}
+              />
+            </Campo>
+          ) : null}
         </div>
       ) : null}
 
