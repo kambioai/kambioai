@@ -31,6 +31,22 @@ export const rotuloPagamento: Record<FormaPagamento, string> = {
   credito: "Crédito",
 };
 
+/**
+ * Forma de pagamento com o nº de parcelas no crédito ("Crédito 3x"); as demais
+ * são à vista ("Pix", "Dinheiro", "Débito"). `null` → "—". Usado no Fechamento.
+ */
+export function rotuloFormaCompleta(
+  forma: FormaPagamento | null,
+  parcelas: number | null,
+): string {
+  if (!forma) return "—";
+  if (forma === "credito") {
+    const n = parcelas && parcelas > 0 ? parcelas : 1;
+    return `Crédito ${n}x`;
+  }
+  return rotuloPagamento[forma];
+}
+
 export const rotuloSegmento: Record<Segmento, string> = {
   oficina_moto: "Oficina de moto",
   mecanica: "Mecânica",
