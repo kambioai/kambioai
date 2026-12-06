@@ -5,6 +5,7 @@ import {
 import { GerenciarPlano } from "@/components/assinatura/gerenciar-plano";
 import { BotaoSair } from "@/components/auth/botao-sair";
 import { DadosLgpd } from "@/components/conta/dados-lgpd";
+import { EmpresaEditavel } from "@/components/conta/empresa-editavel";
 import { BotaoApp } from "@/components/pwa/botao-app";
 import { AtivarPush } from "@/components/push/ativar-push";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
@@ -24,15 +25,6 @@ const ASSINATURA_ROTULO: Record<
   },
   bloqueada: { texto: "Bloqueada", classe: "bg-erro-fundo text-erro" },
   cancelada: { texto: "Cancelada", classe: "bg-fundo text-texto-secundario" },
-};
-
-const ROTULO_SEGMENTO: Record<string, string> = {
-  oficina_moto: "Oficina de moto",
-  mecanica: "Mecânica",
-  funilaria: "Funilaria",
-  estetica: "Estética",
-  troca_oleo: "Troca de óleo",
-  borracharia: "Borracharia",
 };
 
 function diasLabel(dias: number): string {
@@ -90,17 +82,14 @@ export default async function Conta() {
 
       <AtivarPush />
 
-      <Cartao>
-        <CartaoTitulo>Empresa</CartaoTitulo>
-        <dl className="mt-1 space-y-1 text-corpo">
-          <Linha rotulo="Nome" valor={empresa.nome} />
-          <Linha rotulo="Cidade" valor={empresa.cidade} />
-          <Linha
-            rotulo="Segmento"
-            valor={ROTULO_SEGMENTO[empresa.segmento] ?? empresa.segmento}
-          />
-        </dl>
-      </Cartao>
+      <EmpresaEditavel
+        empresa={{
+          nome: empresa.nome,
+          cidade: empresa.cidade,
+          segmento: empresa.segmento,
+          segmentoLivre: empresa.segmentoLivre,
+        }}
+      />
 
       <Cartao>
         <CartaoTitulo>Histórico de alterações</CartaoTitulo>
@@ -123,11 +112,3 @@ export default async function Conta() {
   );
 }
 
-function Linha({ rotulo, valor }: { rotulo: string; valor: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <dt className="text-texto-secundario">{rotulo}</dt>
-      <dd className="font-medium text-texto">{valor}</dd>
-    </div>
-  );
-}
