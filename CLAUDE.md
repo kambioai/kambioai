@@ -150,7 +150,7 @@ Regras gerais:
 
 1. Funcionário nunca lê `custo`, `custo_total`, `taxa`, `custos_fixos`, `taxas_pagamento` → acesso só por **views** sem essas colunas.
 2. **OS paga + baixa de estoque + linha de auditoria = uma única transação.** Ou tudo grava, ou nada.
-3. Toda alteração/exclusão em `ordens_servico` e `catalogo_itens` gera linha em `auditoria` por **trigger**.
+3. Toda alteração/exclusão em `ordens_servico` e `catalogo_itens` gera linha em `auditoria` por **trigger**. A **edição do cadastro da empresa** (nome/cidade/segmento) também gera auditoria, por trigger próprio em `empresas` (só em UPDATE de campo cadastral — migração 0028, PLAN-5 Fase 4).
 4. Lançamento de dia já fechado só pode ser alterado por quem tem papel de **patrão**.
 5. Preço lançado por **funcionário** é sempre o do catálogo (o servidor ignora valor falado por ele).
 
@@ -331,6 +331,8 @@ O funcionário **lança e consulta**; só o patrão **vê dinheiro e muda regras
 A tabela completa está no PRD §"Permissões por perfil". **Toda permissão é checada no banco (RLS/views) E no servidor.**
 
 **Compra sob demanda (PLAN-4 Fase 3):** quem compra a peça na autopeças registra o **custo pago na peça** por 3 caminhos: (a) **na fala** ("paguei 80 na peça" → `custo_avulso`); (b) **no editor** (campo "Paguei na peça R$" por item no `ModalCorrigir`, usado na voz e no Pátio); (c) "comprei a peça por X" na voz vira a OS/orçamento com esse custo. O **funcionário informa o custo** da peça que comprou (grava em `os_itens.custo`) mas **nunca vê custo/lucro** no cartão/editor. O custo pago **sobrepõe** o custo do catálogo só naquela OS; a margem (`preço − custo`) é calculada no servidor e aparece no painel. Esse perfil **não precisa de saldo de estoque** — a peça nasce e sai na mesma OS (funciona com ou sem SKU).
+
+**Editar empresa (PLAN-5 Fase 4):** o card **Empresa** na Conta é **editável só pelo patrão** — nome, cidade e segmento (com texto livre quando "Outro"). A escrita passa pela Server Action `atualizarEmpresa` (`src/server/empresa.ts`), que **checa papel = patrão no servidor** além da RLS (`empresas_update` usa `e_patrao(id)` — funcionário nem altera a linha). A alteração entra na **auditoria** pelo trigger `trg_auditoria_empresas` (migração 0028). Termos de Uso e Política de Privacidade (`/termos`, `/privacidade`) cobrem a LGPD e refletem a IA atual (**Groq**, áudio apagado após processar).
 
 **Editar OS/orçamento (PLAN-3 Fase 4):** clicar numa OS (os dois perfis) abre o detalhe; o botão **Editar** abre o mesmo modal da voz (placa, quantidade, pagamento, **adicionar item do catálogo**). O servidor **recalcula** total/custo/taxa/lucro e grava via a função transacional **`atualizar_os`** (estorna estoque dos itens antigos → troca itens → baixa o novo → auditoria pelo trigger). Funcionário edita **só os próprios** lançamentos e **não em dia fechado** — barrado na rota `api/os/editar` **e** no banco (checagem de autoria na RPC + trigger `bloquear_dia_fechado`); e nunca vê custo/lucro (detalhe e editor via views).
 

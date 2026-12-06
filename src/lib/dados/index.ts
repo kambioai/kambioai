@@ -905,6 +905,8 @@ export interface EmpresaConta {
   nome: string;
   cidade: string;
   segmento: Segmento;
+  /** Texto livre do segmento quando `segmento = 'outro'` (senão null). */
+  segmentoLivre: string | null;
   plano: string;
   statusAssinatura: string;
   proximaCobranca: string;
@@ -951,6 +953,7 @@ const ROTULO_TABELA: Record<string, string> = {
   ordens_servico: "Ordem de serviço",
   despesas: "Despesa",
   catalogo_itens: "Item do catálogo",
+  empresas: "Dados da empresa",
 };
 
 export async function lerDadosConta(): Promise<DadosConta> {
@@ -958,7 +961,7 @@ export async function lerDadosConta(): Promise<DadosConta> {
   const [{ data: emp }, { data: aud }] = await Promise.all([
     sb
       .from("empresas")
-      .select("nome, cidade, segmento, plano, status_assinatura")
+      .select("nome, cidade, segmento, segmento_livre, plano, status_assinatura")
       .limit(1)
       .maybeSingle(),
     sb
@@ -975,6 +978,7 @@ export async function lerDadosConta(): Promise<DadosConta> {
     nome: emp?.nome ?? "",
     cidade: emp?.cidade ?? "",
     segmento: emp?.segmento ?? "oficina_moto",
+    segmentoLivre: emp?.segmento_livre ?? null,
     plano: planoRotulo,
     statusAssinatura: emp?.status_assinatura ?? "ativa",
     proximaCobranca: "—",
