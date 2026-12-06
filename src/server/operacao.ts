@@ -6,6 +6,7 @@ import { z } from "zod";
 import { garantirEscrita } from "@/lib/permissoes";
 import { notificarOsPaga, notificarStatus } from "@/server/notificacoes";
 import { criarClienteServidor } from "@/lib/supabase/server";
+import { criarClienteServico } from "@/lib/supabase/service";
 
 /** Revalida as telas que mostram a OS (detalhe dos 2 perfis + pátio + painel),
  *  pra edição/status/entrega aparecerem na hora após a mutação. — Fase 2e. */
@@ -38,12 +39,18 @@ async function membroAtual(
     : null;
 }
 
-/** Veículo da OS (placa + modelo) para o texto do aviso. — PLAN-5 Fase 2. */
+/**
+ * Veículo da OS (placa + modelo) para o texto do aviso. — PLAN-5 Fase 2.
+ * Lê com a SERVICE ROLE: estes avisos só disparam quando quem age é o
+ * FUNCIONÁRIO, e ele não lê `ordens_servico` (RLS de SELECT é só-patrão) — com o
+ * cliente dele vinha sempre null, e o push caía no texto genérico. É só pro
+ * texto do push (server-only, igual às funções de notificação); nunca vai pra
+ * tela do funcionário.
+ */
 async function veiculoDaOS(
-  sb: Awaited<ReturnType<typeof criarClienteServidor>>,
   osId: string,
 ): Promise<{ placa: string | null; modelo: string | null }> {
-  const { data } = await sb
+  const { data } = await criarClienteServico()
     .from("ordens_servico")
     .select("veiculos(placa, modelo)")
     .eq("id", osId)
@@ -104,7 +111,7 @@ export async function mudarStatusOS(
   // Avisa o patrão quando foi o FUNCIONÁRIO que mudou o status (M7.2).
   const membro = await membroAtual(sb);
   if (membro?.papel === "funcionario") {
-    await notificarStatus(membro.empresaId, await veiculoDaOS(sb, osId), status);
+    await notificarStatus(membro.empresaId, await veiculoDaOS(osId), status);
   }
   return { ok: true };
 }
@@ -143,7 +150,7 @@ export async function entregarOS(
   if (membro?.papel === "funcionario") {
     await notificarOsPaga(
       membro.empresaId,
-      await veiculoDaOS(sb, osId),
+      await veiculoDaOS(osId),
       total ?? 0,
     );
   }
