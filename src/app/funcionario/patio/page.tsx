@@ -1,5 +1,6 @@
 import { BuscaPlaca } from "@/components/busca-placa";
 import { AbasPatio, type ItemPatio } from "@/components/patio/abas-patio";
+import { HistoricoPatio } from "@/components/patio/historico-patio";
 import { listarOrdensPatioFuncionario } from "@/lib/dados";
 
 // Área do funcionário: NUNCA mostra custo, lucro ou financeiro (CLAUDE.md §11).
@@ -25,9 +26,12 @@ export default async function PatioFuncionario() {
 
   return (
     <section className="space-y-5">
-      <h1 className="font-grotesk text-titulo font-bold text-principal">
-        Pátio
-      </h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-grotesk text-titulo font-bold text-principal">
+          Pátio
+        </h1>
+        <HistoricoPatio mostrarValor={false} />
+      </div>
 
       <BuscaPlaca base="/funcionario" />
 

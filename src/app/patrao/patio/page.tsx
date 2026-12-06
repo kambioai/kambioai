@@ -1,5 +1,6 @@
 import { BuscaPlaca } from "@/components/busca-placa";
 import { AbasPatio, type ItemPatio } from "@/components/patio/abas-patio";
+import { HistoricoPatio } from "@/components/patio/historico-patio";
 import { listarOrdensPatio } from "@/lib/dados";
 
 // Pátio do patrão (PLAN-2 M2.6/M2.8 + PLAN-3 Fase 3): OS e Orçamento em abas,
@@ -26,9 +27,12 @@ export default async function PatioPatrao() {
 
   return (
     <section className="space-y-5">
-      <h1 className="font-grotesk text-titulo font-bold text-principal">
-        Pátio
-      </h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-grotesk text-titulo font-bold text-principal">
+          Pátio
+        </h1>
+        <HistoricoPatio mostrarValor />
+      </div>
 
       <BuscaPlaca />
 

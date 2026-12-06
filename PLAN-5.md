@@ -103,7 +103,7 @@ Como nos planos anteriores, o CLAUDE.md é atualizado **dentro da fase** que imp
 
 # BLOCO 5 — Fiscalização
 
-## Fase 5 — Histórico de edições no Pátio (ícone de relógio) + tirar card da Conta
+## Fase 5 — Histórico de edições no Pátio (ícone de relógio) + tirar card da Conta ✅
 - **Branch**: `f5-05-historico-patio`
 - **Itens**:
   - **Janela "Histórico" no Pátio** (ícone de relógio): lista as **edições** de OS/orçamento a partir da tabela `auditoria`, bem organizada e com **cores** (ex.: verde = item adicionado, vermelho = removido). Cada linha mostra: **quem editou**, **o que entrou/saiu**, **data e hora**, **placa + modelo** do veículo.
@@ -113,6 +113,11 @@ Como nos planos anteriores, o CLAUDE.md é atualizado **dentro da fase** que imp
 - **Onde**: `src/app/(patrao)/patio/*` e `src/app/(funcionario)/patio/*` (botão/janela), `src/lib/dados/*` (leitura de auditoria), `src/components/patio/*`, `src/app/patrao/conta/page.tsx` (remover card), possível `supabase/migrations/0028_auditoria_leitura.sql`, CLAUDE.md §10.
 - **Depende de**: a infra de auditoria (triggers, migração 0004 — já existe).
 - **Pronto quando**: o patrão/gerente abre o relógio no Pátio e vê todas as edições com cores, antes→depois e filtros; o funcionário vê o mesmo **sem dinheiro**; o card some da Conta; teste de "funcionário sem custo" cobre a nova tela.
+- **Feito** (branch `f5-05-historico-patio`, migração **0029** — a numeração 0028 do plano foi usada pela Fase 4; a do gerente passa a **0030**):
+  - **Janela "Histórico"** no Pátio (botão de **relógio**, os dois perfis): modal com timeline das edições de OS/orçamento (criada = verde, alterada = âmbar, excluída = vermelho), **antes→depois** de status e valor, autor + data/hora, badge "editado por funcionário" e aviso "após início do serviço". Filtros **no cliente**: quem editou, dia, busca por placa.
+  - **Segurança (RPC `historico_os`, SECURITY DEFINER, 0029):** a `auditoria` tem RLS só-patrão e o JSONB carrega custo/taxa — a RPC escopa por empresa (`membros` + `auth.uid()`) e devolve **valor/custo só pro patrão** (`e_patrao`); funcionário recebe `null` (histórico "sem dinheiro"). Fase 6 troca por `e_gestor`.
+  - **Card "Histórico de alterações" removido da Conta** (função migrou pro Pátio); `lerDadosConta` deixou de ler `auditoria`.
+  - **Testes**: +1 (`historico-os`): patrão vê valor/custo, funcionário recebe `null`, outra empresa não enxerga a OS. **Passo manual do dono: aplicar a migração 0029** (sem ela a RPC não existe e o teste falha). typecheck · lint · build verdes.
 
 ---
 
@@ -126,8 +131,8 @@ Como nos planos anteriores, o CLAUDE.md é atualizado **dentro da fase** que imp
   - **O que o gerente NÃO faz** (RLS **e** servidor): assinatura/cobrança (Stripe, trocar cartão, cancelar, ver valor do plano), excluir a empresa, criar/remover **outros gerentes**, editar **custos fixos/taxas** (só vê).
   - **Equipe mais editável**: botão **Editar** em cada membro → trocar entre **funcionário ↔ gerente** (só patrão troca para/de gerente), **ver e copiar o link do convite** de novo, **reenviar**. Convite já nasce com a opção **"adicionar como gerente"** (só patrão).
   - **Cobrança**: a contagem de assentos pagos passa a somar `funcionario` **+** `gerente` (2 inclusos no PRO; extras R$ 29,90). Ajusta `contarFuncionariosAtivos` e a sincronização do Stripe.
-- **Técnica**: migração(ões) `0029_gerente.sql` (enum + `e_gestor` + policies das tabelas financeiras aceitando gerente, menos cobrança/exclusão/custos-fixos/taxas); roteamento das telas do gerente (reusa as do patrão, escondendo Assinatura/Conta-dono); servidor repete toda checagem; `src/server/assinatura.ts` conta gerente como assento; `src/server/equipe.ts` (papel no convite, troca de papel, link/reenvio).
-- **Onde**: `supabase/migrations/0029_gerente.sql` (+ ajustes de RLS/views), `src/lib/permissoes/*`, `src/server/equipe.ts`, `src/server/assinatura.ts`, `src/app/(patrao)/*` (acesso do gerente), `src/components/*` (Equipe editável), `src/types/supabase.ts`, CLAUDE.md §4/§5/§7/§10/§11.
+- **Técnica**: migração(ões) `0030_gerente.sql` (enum + `e_gestor` + policies das tabelas financeiras aceitando gerente, menos cobrança/exclusão/custos-fixos/taxas); roteamento das telas do gerente (reusa as do patrão, escondendo Assinatura/Conta-dono); servidor repete toda checagem; `src/server/assinatura.ts` conta gerente como assento; `src/server/equipe.ts` (papel no convite, troca de papel, link/reenvio).
+- **Onde**: `supabase/migrations/0030_gerente.sql` (+ ajustes de RLS/views), `src/lib/permissoes/*`, `src/server/equipe.ts`, `src/server/assinatura.ts`, `src/app/(patrao)/*` (acesso do gerente), `src/components/*` (Equipe editável), `src/types/supabase.ts`, CLAUDE.md §4/§5/§7/§10/§11.
 - **Depende de**: ideal depois da Fase 5 (o gerente também usa o histórico).
 - **Pronto quando**:
   - um **gerente** enxerga lucro/custo/painel/fechamento/catálogo/estoque e gerencia funcionários, mas **não** acessa assinatura, **não** exclui a empresa, **não** cria gerente e **não** edita custos fixos/taxas;
@@ -147,8 +152,8 @@ Como nos planos anteriores, o CLAUDE.md é atualizado **dentro da fase** que imp
 | 2 | `f5-02-notificacoes-realtime` | Push urgência alta + cron lembretes 1 min + textos (modelo+placa+valor) | ✨ melhoria |
 | 3 | `f5-03-fechamento` | "Por quem registrou" com placa/modelo/autor + alinhar tabela de pagamento | ✨ acabamento |
 | 4 | `f5-04-conta-empresa-termos` | Empresa editável (só patrão) + Termos/Privacidade conforme LGPD | ✨ feature |
-| 5 | `f5-05-historico-patio` | Histórico de edições no Pátio (relógio, cores, antes→depois, filtros) + tirar card da Conta | ✨ feature |
-| 6 | `f5-06-gerente` | Papel gerente (enum + RLS + telas) + Equipe editável + link do convite + assento pago | 🧱 núcleo (maior risco) |
+| 5 ✅ | `f5-05-historico-patio` | Histórico de edições no Pátio (relógio, cores, antes→depois, filtros, migração 0029) + tirar card da Conta | ✨ feature |
+| 6 | `f5-06-gerente` | Papel gerente (enum + RLS + telas, migração 0030) + Equipe editável + link do convite + assento pago | 🧱 núcleo (maior risco) |
 
 ---
 

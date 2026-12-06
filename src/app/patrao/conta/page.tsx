@@ -27,14 +27,8 @@ const ASSINATURA_ROTULO: Record<
   cancelada: { texto: "Cancelada", classe: "bg-fundo text-texto-secundario" },
 };
 
-function diasLabel(dias: number): string {
-  if (dias === 0) return "hoje";
-  if (dias === 1) return "ontem";
-  return `há ${dias} dias`;
-}
-
 export default async function Conta() {
-  const [{ empresa, alteracoes }, assinatura] = await Promise.all([
+  const [{ empresa }, assinatura] = await Promise.all([
     lerDadosConta(),
     lerAssinatura(),
   ]);
@@ -90,20 +84,6 @@ export default async function Conta() {
           segmentoLivre: empresa.segmentoLivre,
         }}
       />
-
-      <Cartao>
-        <CartaoTitulo>Histórico de alterações</CartaoTitulo>
-        <ul className="mt-2 space-y-3">
-          {alteracoes.map((a) => (
-            <li key={a.id} className="text-corpo">
-              <p className="text-texto">{a.texto}</p>
-              <p className="text-legenda text-texto-secundario">
-                {a.autor} · {diasLabel(a.diasAtras)}
-              </p>
-            </li>
-          ))}
-        </ul>
-      </Cartao>
 
       <DadosLgpd />
 

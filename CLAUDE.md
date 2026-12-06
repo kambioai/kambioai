@@ -303,6 +303,8 @@ erro          #B42318 sobre #FEF3F2
 
 O **Pátio** (patrão e funcionário) tem duas abas: **OS** e **Orçamento** — a IA roteia pelo status ao registrar. Cada cartão mostra **"Registrado por {funcionário}"** e **"Criada em {data}"**; a aba OS tem um **filtro por status** (em andamento = padrão · em serviço · aguardando peça · pronto · entregue · cancelada). Não há mais bloco "últimos lançamentos" (PLAN-3 Fase 3). Funções do patrão sem botão próprio: **alertas** dentro do Painel; **Fechamento** no topo abriga "Contas do mês" e o "Editar custos"; histórico por busca de placa no topo do Painel/Pátio; lembretes/perguntas pelo botão Falar. O Painel mostra a **meta do mês** (PLAN-3 Fase 5): quanto falta pra pagar as contas do mês e, depois disso, "é lucro" — sempre do mês corrente, independente do filtro de período. O **sino** mostra os comunicados que o admin envia à oficina.
 
+**Histórico de edições (PLAN-5 Fase 5):** no Pátio (os dois perfis) um botão de **relógio** abre a janela **Histórico** — as edições de OS/orçamento (criada/alterada/excluída) com **cores** (verde/âmbar/vermelho), **antes→depois** de status e valor, autor, data/hora, badge "editado por funcionário" e aviso de "após início do serviço", com filtros por **quem editou**, **dia** e **placa**. **Dinheiro (valor/custo) só aparece pro patrão** — o funcionário vê o histórico **sem valor nem custo**; a barreira mora na RPC `historico_os` (SECURITY DEFINER, migração 0029), que fura a RLS só-patrão da `auditoria` mas devolve valor/custo = `null` pra quem não é patrão. O antigo card "Histórico de alterações" **saiu da Conta** (a função passou pro Pátio).
+
 **Regras de UX (valem para toda tela):**
 
 1. No máximo um nível: tela → detalhe (folha por cima) → volta. Botão Voltar sempre visível.
