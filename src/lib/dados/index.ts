@@ -913,16 +913,8 @@ export interface EmpresaConta {
   valorPlanoCentavos: number;
 }
 
-export interface AlteracaoView {
-  id: string;
-  texto: string;
-  autor: string;
-  diasAtras: number;
-}
-
 export interface DadosConta {
   empresa: EmpresaConta;
-  alteracoes: AlteracaoView[];
 }
 
 export interface AssinaturaInfo {
@@ -949,27 +941,13 @@ export async function lerAssinatura(): Promise<AssinaturaInfo> {
   };
 }
 
-const ROTULO_TABELA: Record<string, string> = {
-  ordens_servico: "Ordem de serviço",
-  despesas: "Despesa",
-  catalogo_itens: "Item do catálogo",
-  empresas: "Dados da empresa",
-};
-
 export async function lerDadosConta(): Promise<DadosConta> {
   const sb = await criarClienteServidor();
-  const [{ data: emp }, { data: aud }] = await Promise.all([
-    sb
-      .from("empresas")
-      .select("nome, cidade, segmento, segmento_livre, plano, status_assinatura")
-      .limit(1)
-      .maybeSingle(),
-    sb
-      .from("auditoria")
-      .select("id, tabela, antes, depois, data")
-      .order("data", { ascending: false })
-      .limit(5),
-  ]);
+  const { data: emp } = await sb
+    .from("empresas")
+    .select("nome, cidade, segmento, segmento_livre, plano, status_assinatura")
+    .limit(1)
+    .maybeSingle();
 
   const planoRotulo = emp?.plano === "pro" ? "PRO" : "Básico";
   const valorPlanoCentavos = emp?.plano === "pro" ? 17990 : 12990;
@@ -985,18 +963,58 @@ export async function lerDadosConta(): Promise<DadosConta> {
     valorPlanoCentavos,
   };
 
-  const alteracoes: AlteracaoView[] = (aud ?? []).map((a) => {
-    const acao =
-      a.antes === null ? "criado(a)" : a.depois === null ? "excluído(a)" : "alterado(a)";
-    return {
-      id: a.id,
-      texto: `${ROTULO_TABELA[a.tabela] ?? a.tabela} ${acao}`,
-      autor: "—",
-      diasAtras: diasDesde(a.data),
-    };
-  });
+  return { empresa };
+}
 
-  return { empresa, alteracoes };
+// ----- Histórico de edições de OS/orçamento (Pátio — PLAN-5 Fase 5) -----
+export interface EdicaoOS {
+  id: string;
+  osId: string;
+  acao: "criada" | "alterada" | "excluida";
+  dataISO: string;
+  autor: string;
+  /** true quando quem editou é funcionário (badge "editado por funcionário"). */
+  autorFuncionario: boolean;
+  placa: string | null;
+  modelo: string | null;
+  statusAntes: StatusOS | null;
+  statusDepois: StatusOS | null;
+  /** Dinheiro só vem preenchido para o patrão; funcionário recebe null. */
+  totalAntes: number | null;
+  totalDepois: number | null;
+  custoAntes: number | null;
+  custoDepois: number | null;
+  /** Edição feita depois de o serviço começar (status anterior ≠ orçamento). */
+  depoisDoServico: boolean;
+}
+
+/**
+ * Histórico de edições de OS/orçamento (os DOIS perfis) via RPC `historico_os`
+ * (SECURITY DEFINER, migração 0029): escopo por empresa no banco e DINHEIRO só
+ * para o patrão — o funcionário recebe valor/custo = null (nunca vaza). Devolve
+ * até 200 edições recentes; os filtros (autor/dia/placa) rodam no cliente.
+ */
+export async function lerHistoricoOs(): Promise<EdicaoOS[]> {
+  const sb = await criarClienteServidor();
+  const { data, error } = await sb.rpc("historico_os");
+  if (error || !data) return [];
+  return data.map((r) => ({
+    id: r.id,
+    osId: r.registro_id,
+    acao: (r.acao as EdicaoOS["acao"]) ?? "alterada",
+    dataISO: r.data,
+    autor: r.autor_nome ?? "—",
+    autorFuncionario: r.autor_papel === "funcionario",
+    placa: r.placa,
+    modelo: r.modelo,
+    statusAntes: (r.status_antes as StatusOS | null) ?? null,
+    statusDepois: (r.status_depois as StatusOS | null) ?? null,
+    totalAntes: r.total_antes,
+    totalDepois: r.total_depois,
+    custoAntes: r.custo_antes,
+    custoDepois: r.custo_depois,
+    depoisDoServico: r.depois_do_servico,
+  }));
 }
 
 // ----- Histórico por placa -----

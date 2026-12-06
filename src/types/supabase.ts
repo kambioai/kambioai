@@ -1428,6 +1428,27 @@ export type Database = {
         }
         Returns: string
       }
+      historico_os: {
+        Args: never
+        Returns: {
+          id: string
+          registro_id: string
+          acao: string
+          data: string
+          autor_id: string | null
+          autor_nome: string | null
+          autor_papel: string | null
+          placa: string | null
+          modelo: string | null
+          status_antes: string | null
+          status_depois: string | null
+          total_antes: number | null
+          total_depois: number | null
+          custo_antes: number | null
+          custo_depois: number | null
+          depois_do_servico: boolean
+        }[]
+      }
     }
     Enums: {
       forma_pagamento: "pix" | "dinheiro" | "debito" | "credito"
