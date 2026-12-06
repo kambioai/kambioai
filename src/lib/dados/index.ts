@@ -8,6 +8,11 @@
 // Ainda fictício (trocado nas fases seguintes): catálogo modelo e custos do
 // ONBOARDING (Fase 7) e nomes de autor/funcionário (Fase 10, tabela de perfis).
 
+import {
+  montarOsFechadas,
+  type LinhaFechamentoOS,
+  type OsFechada,
+} from "@/lib/dados/fechamento-os";
 import { formatarQuando } from "@/lib/datas";
 import { calcularMeta, type MetaMes } from "@/lib/dinheiro/meta";
 import { type FaixaData, type Periodo } from "@/lib/periodo";
@@ -793,26 +798,25 @@ export interface LinhaFechamento {
   sistemaCentavos: number;
 }
 
-export interface LinhaAutor {
-  autor: string;
-  totalCentavos: number;
-  quantidade: number;
-}
+export type { OsFechada };
 
 export interface Fechamento {
   porForma: LinhaFechamento[];
-  porAutor: LinhaAutor[];
+  osFechadas: OsFechada[];
   totalCentavos: number;
 }
 
 export async function lerFechamentoHoje(): Promise<Fechamento> {
   const sb = await criarClienteServidor();
+  const autores = await mapaAutores(sb);
   const { data } = await sb
     .from("ordens_servico")
-    .select("total, forma_pagamento, criado_em")
+    .select(
+      "id, total, forma_pagamento, parcelas, criado_em, autor_id, veiculos(placa, modelo), clientes(nome)",
+    )
     .eq("status", "entregue");
 
-  const hoje = (data ?? []).filter(
+  const hoje = ((data ?? []) as unknown as LinhaFechamentoOS[]).filter(
     (o) => o.forma_pagamento !== null && diasDesde(o.criado_em) === 0,
   );
 
@@ -826,22 +830,35 @@ export async function lerFechamentoHoje(): Promise<Fechamento> {
     }))
     .filter((l) => l.sistemaCentavos > 0);
 
-  const porAutor: LinhaAutor[] =
-    hoje.length > 0
-      ? [
-          {
-            autor: "—",
-            totalCentavos: hoje.reduce((s, o) => s + o.total, 0),
-            quantidade: hoje.length,
-          },
-        ]
-      : [];
-
   return {
     porForma,
-    porAutor,
+    osFechadas: montarOsFechadas(hoje, autores),
     totalCentavos: hoje.reduce((s, o) => s + o.total, 0),
   };
+}
+
+/**
+ * OS entregues de um dia específico (YYYY-MM-DD, fuso SP), com placa, modelo,
+ * autor, forma de pagamento e valor — para o detalhe do dia no Histórico
+ * (PLAN-5 Fase 3b). Mesma lógica de dia de `fecharCaixa` (intervalo de criado_em
+ * em -03:00). Tela só do patrão, então lê sob a RLS dele (não precisa service
+ * role). `data` deve vir validada (YYYY-MM-DD) de quem chama.
+ */
+export async function lerOsDoDia(data: string): Promise<OsFechada[]> {
+  const sb = await criarClienteServidor();
+  const autores = await mapaAutores(sb);
+  const { data: linhas } = await sb
+    .from("ordens_servico")
+    .select(
+      "id, total, forma_pagamento, parcelas, criado_em, autor_id, veiculos(placa, modelo), clientes(nome)",
+    )
+    .eq("status", "entregue")
+    .gte("criado_em", `${data}T00:00:00-03:00`)
+    .lte("criado_em", `${data}T23:59:59-03:00`);
+  const doDia = ((linhas ?? []) as unknown as LinhaFechamentoOS[]).filter(
+    (o) => o.forma_pagamento !== null,
+  );
+  return montarOsFechadas(doDia, autores);
 }
 
 // ----- Histórico de fechamentos (PLAN-2 Fase 7b) -----

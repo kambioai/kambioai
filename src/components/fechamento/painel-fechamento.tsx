@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CalendarDays } from "lucide-react";
 
@@ -9,12 +9,15 @@ import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { Button } from "@/components/ui/button";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
-import { rotuloPagamento } from "@/lib/rotulos";
+import { rotuloVeiculo } from "@/lib/notificacoes/texto";
+import { rotuloFormaCompleta, rotuloPagamento } from "@/lib/rotulos";
+import { osDoDia } from "@/server/fechamento";
 import { cn } from "@/lib/utils";
 import type {
   ContasDoMes,
   Fechamento,
   FechamentoHistorico,
+  OsFechada,
 } from "@/lib/dados";
 import type { FormaPagamento } from "@/types";
 
@@ -34,6 +37,43 @@ type Aba = "dia" | "contas" | "historico";
 function dataBR(iso: string): string {
   const [ano, mes, dia] = iso.split("-");
   return `${dia}/${mes}/${ano}`;
+}
+
+/** "Corsa ABC1D23" (modelo + placa) ou "Venda no balcão" (sem veículo). */
+function rotuloVeiculoFechamento(os: OsFechada): string {
+  return rotuloVeiculo({ placa: os.placa, modelo: os.modelo }) ?? "Venda no balcão";
+}
+
+/**
+ * Uma OS numa lista do Fechamento: à esquerda o veículo (modelo + placa),
+ * cliente e quem registrou; à direita o valor e, ABAIXO dele, a forma de
+ * pagamento (crédito com nº de parcelas). Cada linha é um bloco próprio (fundo +
+ * cantos) pra não ficarem grudadas. — PLAN-5 Fase 3/3c.
+ */
+function LinhaOsFechada({ os }: { os: OsFechada }) {
+  return (
+    <li className="flex items-start justify-between gap-3 rounded-xl bg-fundo px-3 py-2">
+      <span className="min-w-0">
+        <span className="block truncate text-corpo text-texto">
+          {rotuloVeiculoFechamento(os)}
+        </span>
+        {os.cliente ? (
+          <span className="block truncate text-legenda text-texto-secundario">
+            {os.cliente}
+          </span>
+        ) : null}
+        <span className="block truncate text-legenda text-texto-secundario">
+          por {os.autor}
+        </span>
+      </span>
+      <span className="shrink-0 text-right">
+        <ValorReais centavos={os.totalCentavos} className="block text-texto" />
+        <span className="block text-legenda text-texto-secundario">
+          {rotuloFormaCompleta(os.forma, os.parcelas)}
+        </span>
+      </span>
+    </li>
+  );
 }
 
 /**
@@ -134,25 +174,16 @@ function AbaDia({ fechamento }: { fechamento: Fechamento }) {
         </div>
       )}
 
-      <Cartao>
-        <CartaoTitulo>Por quem registrou</CartaoTitulo>
-        <ul className="mt-2 space-y-2">
-          {fechamento.porAutor.map((a) => (
-            <li
-              key={a.autor}
-              className="flex items-center justify-between gap-3 text-corpo"
-            >
-              <span className="text-texto">
-                {a.autor}
-                <span className="ml-2 text-legenda text-texto-secundario">
-                  {a.quantidade} OS
-                </span>
-              </span>
-              <ValorReais centavos={a.totalCentavos} className="text-texto" />
-            </li>
-          ))}
-        </ul>
-      </Cartao>
+      {fechamento.osFechadas.length > 0 ? (
+        <Cartao>
+          <CartaoTitulo>Por quem registrou</CartaoTitulo>
+          <ul className="mt-2 space-y-2">
+            {fechamento.osFechadas.map((os) => (
+              <LinhaOsFechada key={os.osId} os={os} />
+            ))}
+          </ul>
+        </Cartao>
+      ) : null}
     </div>
   );
 }
@@ -207,16 +238,46 @@ function AbaContas({ contas }: { contas: ContasDoMes }) {
 
 // ----- Aba: Histórico -----
 function AbaHistorico({ historico }: { historico: FechamentoHistorico[] }) {
+  // Dia de hoje (fuso SP) — o histórico mostra HOJE por padrão, sem precisar
+  // filtrar; só muda pra outro dia quando o patrão escolhe no calendário.
+  const hoje = useMemo(
+    () =>
+      new Date().toLocaleDateString("en-CA", {
+        timeZone: "America/Sao_Paulo",
+      }),
+    [],
+  );
   const [dia, setDia] = useState("");
+  const alvo = dia || hoje;
 
-  const lista = useMemo(
-    () => (dia ? historico.filter((f) => f.data === dia) : historico),
-    [dia, historico],
+  // OS entregues do dia alvo (buscadas sob demanda — o histórico guarda só o
+  // total por forma, não as ordens). — PLAN-5 Fase 3c.
+  const [osLista, setOsLista] = useState<OsFechada[] | null>(null);
+  const [carregando, setCarregando] = useState(false);
+
+  useEffect(() => {
+    let cancelado = false;
+    setCarregando(true);
+    osDoDia(alvo)
+      .then((r) => {
+        if (!cancelado) setOsLista(r);
+      })
+      .finally(() => {
+        if (!cancelado) setCarregando(false);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [alvo]);
+
+  const fechamentoDoDia = useMemo(
+    () => historico.find((f) => f.data === alvo) ?? null,
+    [historico, alvo],
   );
 
   return (
     <div className="space-y-4">
-      {/* Filtro por dia (calendário) */}
+      {/* Filtro por dia (calendário). Vazio = hoje. */}
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-linha bg-superficie p-4">
         <label className="space-y-1">
           <span className="flex items-center gap-1.5 text-legenda font-medium text-texto">
@@ -229,6 +290,7 @@ function AbaHistorico({ historico }: { historico: FechamentoHistorico[] }) {
           <input
             type="date"
             value={dia}
+            max={hoje}
             onChange={(e) => setDia(e.target.value)}
             aria-label="Filtrar fechamento por dia"
             className="h-11 rounded-xl border border-linha bg-superficie px-3 text-corpo text-texto outline-none focus-visible:ring-2 focus-visible:ring-principal"
@@ -236,31 +298,83 @@ function AbaHistorico({ historico }: { historico: FechamentoHistorico[] }) {
         </label>
         {dia ? (
           <Button variant="secundario" size="sm" onClick={() => setDia("")}>
-            Limpar
+            Voltar pra hoje
           </Button>
         ) : null}
       </div>
 
-      {historico.length === 0 ? (
-        <EstadoVazio
-          titulo="Nenhum fechamento ainda"
-          mensagem="Quando você fechar o caixa, o dia fica guardado aqui para sempre."
-        />
-      ) : lista.length === 0 ? (
-        <EstadoVazio
-          titulo="Nada nesse dia"
-          mensagem={`Não há fechamento registrado em ${dataBR(dia)}.`}
-        />
+      {/* Valores fechados do dia (se o caixa foi fechado nesse dia). */}
+      {fechamentoDoDia ? (
+        <CartaoFechamento fechamento={fechamentoDoDia} />
       ) : (
-        <ul className="space-y-3">
-          {lista.map((f) => (
-            <li key={f.data}>
-              <CartaoFechamento fechamento={f} />
-            </li>
+        <EstadoVazio
+          titulo={dia ? "Caixa não fechado nesse dia" : "Caixa de hoje ainda aberto"}
+          mensagem={
+            dia
+              ? `Não há fechamento registrado em ${dataBR(dia)}. As ordens do dia aparecem abaixo.`
+              : "Feche o caixa na aba “Fechamento do dia”. As ordens de hoje já aparecem abaixo."
+          }
+        />
+      )}
+
+      {/* Ordens daquele dia: quem registrou e os dados de cada OS. */}
+      <CartaoDetalheDia data={alvo} carregando={carregando} osLista={osLista} />
+    </div>
+  );
+}
+
+/**
+ * "Por quem registrou" de um dia (PLAN-5 Fase 3c): o mesmo card da aba do dia,
+ * atrelado ao dia escolhido no Histórico. Lista cada OS entregue com veículo,
+ * cliente, quem registrou, forma (crédito com parcelas) e valor, mais o total do
+ * dia. Dados buscados sob demanda.
+ */
+function CartaoDetalheDia({
+  data,
+  carregando,
+  osLista,
+}: {
+  data: string;
+  carregando: boolean;
+  osLista: OsFechada[] | null;
+}) {
+  const total = (osLista ?? []).reduce((s, o) => s + o.totalCentavos, 0);
+  const temOS = osLista !== null && osLista.length > 0;
+
+  return (
+    <Cartao className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <CartaoTitulo>Por quem registrou</CartaoTitulo>
+          <p className="text-legenda text-texto-secundario">{dataBR(data)}</p>
+        </div>
+        {temOS ? (
+          <ValorReais
+            centavos={total}
+            tamanho="titulo"
+            className="shrink-0 text-principal"
+          />
+        ) : null}
+      </div>
+
+      {carregando ? (
+        <ul className="space-y-2" aria-hidden="true">
+          {[0, 1].map((i) => (
+            <li key={i} className="h-12 animate-pulse rounded-xl bg-fundo" />
+          ))}
+        </ul>
+      ) : !temOS ? (
+        <p className="text-corpo text-texto-secundario">
+          Nenhuma ordem entregue nesse dia.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {osLista.map((os) => (
+            <LinhaOsFechada key={os.osId} os={os} />
           ))}
         </ul>
       )}
-    </div>
+    </Cartao>
   );
 }
 
@@ -272,10 +386,10 @@ function CartaoFechamento({
   return (
     <Cartao className="space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <p className="font-grotesk font-bold text-principal">
+        <p className="min-w-0 truncate font-grotesk font-bold text-principal">
           {dataBR(fechamento.data)}
         </p>
-        <div className="text-right">
+        <div className="shrink-0 text-right">
           <p className="text-legenda text-texto-secundario">Entrou</p>
           <ValorReais
             centavos={fechamento.totalCentavos}
@@ -284,18 +398,20 @@ function CartaoFechamento({
           />
         </div>
       </div>
+      {/* Cada forma empilha rótulo + valor: o número usa a largura toda da
+          célula e nunca vaza, mesmo em 360px (PLAN-5 Fase 3). */}
       <ul className="grid grid-cols-2 gap-2">
         {FORMAS.map((forma) => (
           <li
             key={forma}
-            className="flex items-center justify-between gap-2 rounded-xl bg-fundo px-3 py-2"
+            className="flex flex-col gap-0.5 rounded-xl bg-fundo px-3 py-2"
           >
             <span className="text-legenda text-texto-secundario">
               {rotuloPagamento[forma]}
             </span>
             <ValorReais
               centavos={fechamento.valores[forma] ?? 0}
-              className="text-texto"
+              className="truncate text-texto"
             />
           </li>
         ))}
