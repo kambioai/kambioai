@@ -255,9 +255,11 @@ Tudo que funciona por voz **também funciona digitando**.
 
 ## 8. Tarefas agendadas (Vercel Cron)
 
-- **A cada 5 min**: enviar lembretes vencidos.
+- **A cada 1 min** (PLAN-5 Fase 2): enviar lembretes vencidos. (Era 5 min; realtime no segundo exigiria agendador externo — fora do MVP.)
 - **18h (Brasília)**: resumo do dia + aviso "Feche o caixa".
 - **Todo dia**: alertas de retorno de cliente (troca de óleo, revisão) + régua de cobrança.
+
+**Push de avisos de OS (PLAN-5 Fase 2):** os avisos de **OS paga** e **mudança de status** (funcionário → patrão) saem com **urgência alta** (`web-push` `urgency: 'high'` + `TTL`), pra não serem segurados pelo celular. Os textos mostram **modelo + placa** e, no caso de pagamento, o **valor total** — ex.: "Corsa ABC1D23 — recebido R$ 350,00", "Corsa ABC1D23 agora está Pronto", "Venda no balcão — R$ 350,00" (sem veículo). Builders puros e testados `textoOsPaga`/`textoStatus` em `src/server/notificacoes.ts`.
 
 ---
 
