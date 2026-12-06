@@ -116,7 +116,10 @@ export async function POST(req: Request) {
   if (ctx.papel === "funcionario" && intent.status === "entregue" && intent.forma) {
     await notificarOsPaga(
       ctx.empresaId,
-      intent.placa ? placaMaiuscula(intent.placa) : null,
+      {
+        placa: intent.placa ? placaMaiuscula(intent.placa) : null,
+        modelo: intent.modelo,
+      },
       totais.totalCentavos,
     );
   }

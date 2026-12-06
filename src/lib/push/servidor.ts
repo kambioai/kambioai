@@ -1,6 +1,6 @@
 import "server-only";
 
-import webpush from "web-push";
+import webpush, { type Urgency } from "web-push";
 
 import type { criarClienteServico } from "@/lib/supabase/service";
 
@@ -17,7 +17,18 @@ export interface PushPayload {
   url?: string;
   /** Agrupa notificações do mesmo assunto (evita empilhar). */
   tag?: string;
+  /**
+   * Urgência de entrega (web-push / Web Push Protocol). "high" = o celular NÃO
+   * segura a mensagem pra poupar bateria; ela chega na hora (avisos de OS paga e
+   * de mudança de status). Padrão "normal" (lembretes, resumo). — PLAN-5 Fase 2.
+   */
+  urgencia?: Urgency;
+  /** Segundos que o serviço de push guarda a mensagem se o celular estiver offline. */
+  ttl?: number;
 }
+
+/** TTL padrão: 1 dia (o padrão do web-push é 4 semanas, longo demais pra avisos). */
+const TTL_PADRAO = 86_400;
 
 let configurado = false;
 
@@ -72,7 +83,11 @@ async function enviarParaInscricoes(
 ): Promise<number> {
   if (!garantirConfig() || inscricoes.length === 0) return 0;
 
-  const corpo = JSON.stringify(payload);
+  // Separa o que o service worker exibe (conteúdo) das opções de transporte
+  // (urgência/TTL): estas vão nos headers do Web Push, não no corpo da mensagem.
+  const { urgencia, ttl, ...conteudo } = payload;
+  const corpo = JSON.stringify(conteudo);
+  const opcoes = { urgency: urgencia ?? "normal", TTL: ttl ?? TTL_PADRAO };
   const expiradas: string[] = [];
   let entregues = 0;
 
@@ -87,6 +102,7 @@ async function enviarParaInscricoes(
         await webpush.sendNotification(
           { endpoint: ins.endpoint, keys: { p256dh: chaves.p256dh, auth: chaves.auth } },
           corpo,
+          opcoes,
         );
         entregues += 1;
       } catch (e) {

@@ -38,18 +38,18 @@ async function membroAtual(
     : null;
 }
 
-/** Placa da OS (para o texto do aviso), ou null. */
-async function placaDaOS(
+/** Veículo da OS (placa + modelo) para o texto do aviso. — PLAN-5 Fase 2. */
+async function veiculoDaOS(
   sb: Awaited<ReturnType<typeof criarClienteServidor>>,
   osId: string,
-): Promise<string | null> {
+): Promise<{ placa: string | null; modelo: string | null }> {
   const { data } = await sb
     .from("ordens_servico")
-    .select("veiculos(placa)")
+    .select("veiculos(placa, modelo)")
     .eq("id", osId)
     .maybeSingle();
-  const v = data?.veiculos as { placa?: string } | null;
-  return v?.placa ?? null;
+  const v = data?.veiculos as { placa?: string; modelo?: string } | null;
+  return { placa: v?.placa ?? null, modelo: v?.modelo ?? null };
 }
 
 // Escrita da operação (CLAUDE.md §3): tudo no SERVIDOR, sob RLS, validado.
@@ -104,7 +104,7 @@ export async function mudarStatusOS(
   // Avisa o patrão quando foi o FUNCIONÁRIO que mudou o status (M7.2).
   const membro = await membroAtual(sb);
   if (membro?.papel === "funcionario") {
-    await notificarStatus(membro.empresaId, await placaDaOS(sb, osId), status);
+    await notificarStatus(membro.empresaId, await veiculoDaOS(sb, osId), status);
   }
   return { ok: true };
 }
@@ -143,7 +143,7 @@ export async function entregarOS(
   if (membro?.papel === "funcionario") {
     await notificarOsPaga(
       membro.empresaId,
-      await placaDaOS(sb, osId),
+      await veiculoDaOS(sb, osId),
       total ?? 0,
     );
   }

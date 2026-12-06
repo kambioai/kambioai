@@ -4,12 +4,16 @@ import { formatarReais } from "@/lib/dinheiro/calculo";
 import { enviarEmail, urlApp } from "@/lib/email/cliente";
 import { EmailCobranca } from "@/lib/email/templates/cobranca";
 import {
+  textoOsPaga,
+  textoStatus,
+  type VeiculoOS,
+} from "@/lib/notificacoes/texto";
+import {
   enviarPushEmpresa,
   enviarPushPatrao,
   type PushPayload,
 } from "@/lib/push/servidor";
 import { avisoCobranca } from "@/lib/stripe/acesso";
-import { rotuloStatus } from "@/lib/rotulos";
 import { criarClienteServico } from "@/lib/supabase/service";
 import type { StatusOS } from "@/types";
 
@@ -42,18 +46,21 @@ const TITULO_LEMBRETE: Record<string, string> = {
 // ===== Avisos de operação para o PATRÃO (PLAN-2 Fase 10, M7.2) =====
 // Disparados quando o FUNCIONÁRIO registra/muda uma OS — o dono fica sabendo
 // na hora, no celular. Best-effort: nunca derrubam a ação que os originou.
+// PLAN-5 Fase 2: urgência ALTA (chega na hora) + texto com modelo + placa.
+// Os textos vivem (e são testados) em `src/lib/notificacoes/texto.ts`.
 
 /** "Entrou dinheiro": uma OS foi paga (voz ou entrega no pátio). */
 export async function notificarOsPaga(
   empresaId: string,
-  placa: string | null,
+  veiculo: VeiculoOS,
   totalCentavos: number,
 ): Promise<void> {
   try {
     await enviarPushPatrao(criarClienteServico(), empresaId, {
       titulo: "Entrou dinheiro",
-      corpo: `OS paga${placa ? ` — ${placa}` : ""}: ${formatarReais(totalCentavos)}.`,
+      corpo: textoOsPaga(veiculo, totalCentavos),
       url: "/patrao/painel",
+      urgencia: "high",
     });
   } catch {
     // push é best-effort
@@ -63,14 +70,15 @@ export async function notificarOsPaga(
 /** Mudança de status de uma OS (ex.: ficou pronta). */
 export async function notificarStatus(
   empresaId: string,
-  placa: string | null,
+  veiculo: VeiculoOS,
   status: StatusOS,
 ): Promise<void> {
   try {
     await enviarPushPatrao(criarClienteServico(), empresaId, {
       titulo: "OS atualizada",
-      corpo: `${placa ?? "Uma OS"} agora está "${rotuloStatus[status]}".`,
+      corpo: textoStatus(veiculo, status),
       url: "/patrao/patio",
+      urgencia: "high",
     });
   } catch {
     // push é best-effort
@@ -79,7 +87,8 @@ export async function notificarStatus(
 
 /**
  * Dispara os lembretes vencidos (data_hora <= agora, ainda não enviados) e os
- * marca como enviados. Roda a cada 5 min. Push para a empresa toda (sem dinheiro).
+ * marca como enviados. Roda a cada 1 min (PLAN-5 Fase 2). Push para a empresa
+ * toda (sem dinheiro).
  */
 export async function processarLembretes(
   svc: Svc = criarClienteServico(),
@@ -186,7 +195,7 @@ export async function processarResumoDia(
 /**
  * Tarefa diária (CLAUDE.md §8): cria lembretes de RETORNO de cliente (troca de
  * óleo/revisão) e dispara a RÉGUA DE COBRANÇA por push ao patrão inadimplente.
- * O retorno nasce como lembrete pendente — o cron de 5 min manda o push.
+ * O retorno nasce como lembrete pendente — o cron de 1 min manda o push.
  */
 export async function processarDiario(
   svc: Svc = criarClienteServico(),
