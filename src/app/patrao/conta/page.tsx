@@ -6,6 +6,7 @@ import { GerenciarPlano } from "@/components/assinatura/gerenciar-plano";
 import { BotaoSair } from "@/components/auth/botao-sair";
 import { DadosLgpd } from "@/components/conta/dados-lgpd";
 import { EmpresaEditavel } from "@/components/conta/empresa-editavel";
+import { Suporte } from "@/components/conta/suporte";
 import { BotaoApp } from "@/components/pwa/botao-app";
 import { AtivarPush } from "@/components/push/ativar-push";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
@@ -94,6 +95,8 @@ export default async function Conta() {
       />
 
       {ehPatrao ? <DadosLgpd /> : null}
+
+      <Suporte />
 
       <BotaoSair className="w-full" />
     </section>
