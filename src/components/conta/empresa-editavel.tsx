@@ -34,7 +34,14 @@ function rotuloSegmentoCard(e: EmpresaCard): string {
  * "Editar" que abre o formulário. Só o patrão vê esta tela; a edição ainda é
  * barrada no servidor e na RLS. Grava a alteração na auditoria (trigger 0028).
  */
-export function EmpresaEditavel({ empresa }: { empresa: EmpresaCard }) {
+export function EmpresaEditavel({
+  empresa,
+  editavel = true,
+}: {
+  empresa: EmpresaCard;
+  // Só o patrão edita (PLAN-5 Fase 4). O gerente vê o card só de leitura.
+  editavel?: boolean;
+}) {
   const router = useRouter();
   const [editando, setEditando] = useState(false);
 
@@ -43,14 +50,16 @@ export function EmpresaEditavel({ empresa }: { empresa: EmpresaCard }) {
       <Cartao>
         <div className="flex items-start justify-between gap-3">
           <CartaoTitulo>Empresa</CartaoTitulo>
-          <Button
-            variant="secundario"
-            size="sm"
-            onClick={() => setEditando(true)}
-          >
-            <Pencil className="h-4 w-4" aria-hidden="true" />
-            Editar
-          </Button>
+          {editavel ? (
+            <Button
+              variant="secundario"
+              size="sm"
+              onClick={() => setEditando(true)}
+            >
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+              Editar
+            </Button>
+          ) : null}
         </div>
         <dl className="mt-1 space-y-1 text-corpo">
           <Linha rotulo="Nome" valor={empresa.nome} />

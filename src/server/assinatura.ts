@@ -34,6 +34,10 @@ async function baseUrl(): Promise<string> {
   return process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 }
 
+// Assentos pagos = funcionários + gerentes (PLAN-5 Fase 6). O gerente conta
+// como um funcionário adicional (2 inclusos no PRO; extras R$ 29,90/mês).
+const PAPEIS_PAGOS = ["funcionario", "gerente"] as const;
+
 async function contarFuncionariosAtivos(
   sb: Awaited<ReturnType<typeof criarClienteServidor>>,
   empresaId: string,
@@ -42,7 +46,7 @@ async function contarFuncionariosAtivos(
     .from("membros")
     .select("id", { count: "exact", head: true })
     .eq("empresa_id", empresaId)
-    .eq("papel", "funcionario")
+    .in("papel", PAPEIS_PAGOS)
     .eq("ativo", true);
   return count ?? 0;
 }
@@ -295,11 +299,12 @@ export async function rebaixarParaBasico(): Promise<Resultado> {
   }
 
   // Equipe perde o acesso na hora (histórico preservado: só `ativo=false`).
+  // Inclui gerentes — no Básico não há assentos pagos.
   await svc
     .from("membros")
     .update({ ativo: false })
     .eq("empresa_id", membro.empresaId)
-    .eq("papel", "funcionario");
+    .in("papel", PAPEIS_PAGOS);
   // Convites pendentes não valem no Básico.
   await svc
     .from("convites")
@@ -384,13 +389,13 @@ export async function sincronizarAssinaturaFuncionarios(
       .from("membros")
       .select("id", { count: "exact", head: true })
       .eq("empresa_id", empresaId)
-      .eq("papel", "funcionario")
+      .in("papel", PAPEIS_PAGOS)
       .eq("ativo", true),
     service
       .from("convites")
       .select("id", { count: "exact", head: true })
       .eq("empresa_id", empresaId)
-      .eq("papel", "funcionario")
+      .in("papel", PAPEIS_PAGOS)
       .eq("usado", false)
       .gt("expira_em", new Date().toISOString()),
   ]);

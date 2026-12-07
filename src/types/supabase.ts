@@ -1358,6 +1358,8 @@ export type Database = {
         }
         Returns: string
       }
+      e_gerente: { Args: { emp: string }; Returns: boolean }
+      e_gestor: { Args: { emp: string }; Returns: boolean }
       e_membro: { Args: { emp: string }; Returns: boolean }
       e_patrao: { Args: { emp: string }; Returns: boolean }
       empresas_do_usuario: { Args: never; Returns: string[] }
@@ -1454,7 +1456,7 @@ export type Database = {
       forma_pagamento: "pix" | "dinheiro" | "debito" | "credito"
       motivo_movimento: "venda" | "compra" | "ajuste"
       origem_lancamento: "voz" | "manual"
-      papel: "patrao" | "funcionario"
+      papel: "patrao" | "funcionario" | "gerente"
       plano: "basico" | "pro"
       segmento:
         | "oficina_moto"
@@ -1615,7 +1617,7 @@ export const Constants = {
       forma_pagamento: ["pix", "dinheiro", "debito", "credito"],
       motivo_movimento: ["venda", "compra", "ajuste"],
       origem_lancamento: ["voz", "manual"],
-      papel: ["patrao", "funcionario"],
+      papel: ["patrao", "funcionario", "gerente"],
       plano: ["basico", "pro"],
       segmento: [
         "oficina_moto",

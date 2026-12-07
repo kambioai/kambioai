@@ -133,6 +133,24 @@ describe("SKU na voz: resolução no servidor", () => {
     expect(cartao.itens[0]?.opcoes).toBeNull();
   });
 
+  it("variante resolvida volta no intent do cartão (editor abre com a peça marcada)", () => {
+    const { cartao } = processar(
+      ctx({ skuAtivo: true, variantes: [V2012, V2013] }),
+      intent({ ano: 2012 }),
+    );
+    // Auto-resolveu pra V2012 → o intent do cartão carrega o varianteId, pro
+    // modal "Corrigir" já abrir com a peça selecionada.
+    expect(cartao.intent.itens[0]?.varianteId).toBe(V2012.id);
+  });
+
+  it("ambíguo → intent do cartão fica sem variante (card pede a escolha)", () => {
+    const { cartao } = processar(
+      ctx({ skuAtivo: true, variantes: [V10, V14] }),
+      intent({ ano: 2012 }),
+    );
+    expect(cartao.intent.itens[0]?.varianteId).toBeNull();
+  });
+
   it("várias variantes (motor) → pede escolha, usa preço padrão até escolher", () => {
     const { resolvidos, cartao } = processar(
       ctx({ skuAtivo: true, variantes: [V10, V14] }),

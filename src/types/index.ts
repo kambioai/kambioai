@@ -1,7 +1,7 @@
 // Tipos de domínio compartilhados do Kambio.
 // Dinheiro sempre em centavos (inteiros). Nomes em português para casar com o banco.
 
-export type Papel = "patrao" | "funcionario";
+export type Papel = "patrao" | "funcionario" | "gerente";
 
 export type Segmento =
   | "oficina_moto"

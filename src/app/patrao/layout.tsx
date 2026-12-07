@@ -21,6 +21,8 @@ export default async function LayoutPatrao({
   const membro = await membroAtual();
   if (!membro) redirect("/comecar");
   if (membro.papel === "funcionario") redirect("/funcionario/patio");
+  // Gerente usa estas telas (vê dinheiro), mas quem configura/assina é o dono.
+  const ehPatrao = membro.papel === "patrao";
 
   const sb = await criarClienteServidor();
   const { data: emp } = await sb
@@ -29,25 +31,32 @@ export default async function LayoutPatrao({
     .limit(1)
     .maybeSingle();
 
-  if (!emp || !emp.onboarding_completo) redirect("/comecar");
+  // O onboarding e a escolha de plano são do DONO. O gerente nunca é mandado
+  // pro /comecar (ele não pode onboardar — e isso evitaria um loop de redirect).
+  if (ehPatrao && (!emp || !emp.onboarding_completo)) redirect("/comecar");
   // Sem acesso grátis (PLAN-2 Fase 4): status `teste` = ainda não assinou →
   // volta pro onboarding pra escolher o plano e pagar.
-  if (emp.status_assinatura === "teste") redirect("/comecar");
+  if (ehPatrao && emp?.status_assinatura === "teste") redirect("/comecar");
 
-  const status = emp.status_assinatura as StatusAssinatura;
-  const nivel = nivelAcesso(status, emp.inadimplente_desde);
-  const aviso = avisoCobranca(status, emp.inadimplente_desde);
+  // Para o patrão, `emp` já é garantida (redireciona acima); para o gerente,
+  // caímos num default seguro se faltar algo (não deveria, mas evita quebrar).
+  const status = (emp?.status_assinatura ?? "ativa") as StatusAssinatura;
+  const nivel = nivelAcesso(status, emp?.inadimplente_desde ?? null);
+  const aviso = avisoCobranca(status, emp?.inadimplente_desde ?? null);
+
+  // O gerente usa as telas do patrão, mas o menu mostra "Gerente" (PLAN-5 Fase 6).
+  const rotuloMenu = ehPatrao ? undefined : "Gerente";
 
   if (nivel === "bloqueado") {
     return (
-      <AppShell perfil="patrao">
+      <AppShell perfil="patrao" rotulo={rotuloMenu}>
         <AssinaturaBloqueada papel="patrao" status={status} />
       </AppShell>
     );
   }
 
   return (
-    <AppShell perfil="patrao">
+    <AppShell perfil="patrao" rotulo={rotuloMenu}>
       {aviso ? (
         <div className="mb-4">
           <AvisoCobranca texto={aviso} nivel={nivel} />

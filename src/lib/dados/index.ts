@@ -106,7 +106,9 @@ async function mapaAutores(
         ? nome
         : m.papel === "patrao"
           ? "Patrão"
-          : "Funcionário",
+          : m.papel === "gerente"
+            ? "Gerente"
+            : "Funcionário",
     );
   }
   return mapa;
@@ -193,6 +195,10 @@ export interface VarianteCatalogo {
 export async function listarVariantesPorItem(): Promise<
   Record<string, VarianteCatalogo[]>
 > {
+  // SKU desligado: nenhuma variante participa da tela. O servidor (voz/
+  // recalcular/confirmar) também só resolve variante com SKU ligado — então
+  // sem isto a tela mostraria um seletor que o servidor ignora. — PLAN-5.
+  if (!(await lerSkuAtivo())) return {};
   const sb = await criarClienteServidor();
   const { data } = await sb
     .from("catalogo_variantes")
@@ -264,6 +270,9 @@ export async function listarVariantesFuncionario(): Promise<
 export async function listarVariantesPorItemFuncionario(): Promise<
   Record<string, VarianteFuncionario[]>
 > {
+  // SKU desligado: devolve vazio (igual à leitura do patrão) — a tela não mostra
+  // seletor de variante que o servidor ignoraria. — PLAN-5.
+  if (!(await lerSkuAtivo())) return {};
   const lista = await listarVariantesFuncionario();
   const mapa: Record<string, VarianteFuncionario[]> = {};
   for (const v of lista) (mapa[v.itemId] ??= []).push(v);
@@ -433,14 +442,22 @@ export interface FuncionarioResumo {
   nome: string;
   ativo: boolean;
   osNoMes: number;
+  // PLAN-5 Fase 6: a Equipe mostra funcionários E gerentes. O papel vem junto
+  // pra exibir o selo e liberar "tornar gerente/funcionário" (só pro patrão).
+  papel: "funcionario" | "gerente";
 }
 
+/**
+ * Lista a equipe (funcionários + gerentes) da empresa, com papel e OS no mês.
+ * O patrão vê os dois papeis; o gerente só gerencia funcionários, então a tela
+ * dele filtra os gerentes fora (feito na page, pelo papel de quem olha).
+ */
 export async function listarFuncionarios(): Promise<FuncionarioResumo[]> {
   const sb = await criarClienteServidor();
   const { data: membros } = await sb
     .from("membros")
-    .select("id, usuario_id, nome, ativo")
-    .eq("papel", "funcionario")
+    .select("id, usuario_id, nome, ativo, papel")
+    .in("papel", ["funcionario", "gerente"])
     .order("criado_em");
 
   // OS do mês por funcionário (lançamentos por funcionário — CLAUDE.md §10/§11).
@@ -458,9 +475,12 @@ export async function listarFuncionarios(): Promise<FuncionarioResumo[]> {
 
   return (membros ?? []).map((m) => ({
     id: m.id,
-    nome: m.nome ?? "Funcionário",
+    nome: m.nome ?? (m.papel === "gerente" ? "Gerente" : "Funcionário"),
     ativo: m.ativo,
     osNoMes: m.usuario_id ? (contagem.get(m.usuario_id) ?? 0) : 0,
+    papel: (m.papel === "gerente" ? "gerente" : "funcionario") as
+      | "funcionario"
+      | "gerente",
   }));
 }
 
@@ -469,13 +489,15 @@ export interface ConvitePendente {
   nome: string;
   token: string;
   expiraEm: string;
+  papel: "funcionario" | "gerente";
+  temEmail: boolean;
 }
 
 export async function listarConvitesPendentes(): Promise<ConvitePendente[]> {
   const sb = await criarClienteServidor();
   const { data } = await sb
     .from("convites")
-    .select("id, nome, token, expira_em")
+    .select("id, nome, token, expira_em, papel, email")
     .eq("usado", false)
     .order("criado_em", { ascending: false });
   return (data ?? []).map((c) => ({
@@ -483,6 +505,10 @@ export async function listarConvitesPendentes(): Promise<ConvitePendente[]> {
     nome: c.nome,
     token: c.token,
     expiraEm: c.expira_em,
+    papel: (c.papel === "gerente" ? "gerente" : "funcionario") as
+      | "funcionario"
+      | "gerente",
+    temEmail: Boolean(c.email),
   }));
 }
 

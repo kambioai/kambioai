@@ -123,7 +123,7 @@ Como nos planos anteriores, o CLAUDE.md é atualizado **dentro da fase** que imp
 
 # BLOCO 6 — Papel gerente (o coração, por último)
 
-## Fase 6 — Gerente: papel, permissões, equipe editável e cobrança
+## Fase 6 — Gerente: papel, permissões, equipe editável e cobrança ✅
 - **Branch**: `f5-06-gerente`
 - **Itens**:
   - **Enum `papel` ganha `gerente`** (`alter type papel add value 'gerente'`). Novo helper SQL `e_gestor(empresa_id)` = patrão **ou** gerente (para as leituras com dinheiro). O gerente usa as **telas e tabelas do patrão** (não as views sem custo do funcionário).
@@ -131,8 +131,8 @@ Como nos planos anteriores, o CLAUDE.md é atualizado **dentro da fase** que imp
   - **O que o gerente NÃO faz** (RLS **e** servidor): assinatura/cobrança (Stripe, trocar cartão, cancelar, ver valor do plano), excluir a empresa, criar/remover **outros gerentes**, editar **custos fixos/taxas** (só vê).
   - **Equipe mais editável**: botão **Editar** em cada membro → trocar entre **funcionário ↔ gerente** (só patrão troca para/de gerente), **ver e copiar o link do convite** de novo, **reenviar**. Convite já nasce com a opção **"adicionar como gerente"** (só patrão).
   - **Cobrança**: a contagem de assentos pagos passa a somar `funcionario` **+** `gerente` (2 inclusos no PRO; extras R$ 29,90). Ajusta `contarFuncionariosAtivos` e a sincronização do Stripe.
-- **Técnica**: migração(ões) `0030_gerente.sql` (enum + `e_gestor` + policies das tabelas financeiras aceitando gerente, menos cobrança/exclusão/custos-fixos/taxas); roteamento das telas do gerente (reusa as do patrão, escondendo Assinatura/Conta-dono); servidor repete toda checagem; `src/server/assinatura.ts` conta gerente como assento; `src/server/equipe.ts` (papel no convite, troca de papel, link/reenvio).
-- **Onde**: `supabase/migrations/0030_gerente.sql` (+ ajustes de RLS/views), `src/lib/permissoes/*`, `src/server/equipe.ts`, `src/server/assinatura.ts`, `src/app/(patrao)/*` (acesso do gerente), `src/components/*` (Equipe editável), `src/types/supabase.ts`, CLAUDE.md §4/§5/§7/§10/§11.
+- **Técnica**: migração(ões) `0030`+`0031` (enum + `e_gestor` + policies das tabelas financeiras aceitando gerente, menos cobrança/exclusão/custos-fixos/taxas); roteamento das telas do gerente (reusa as do patrão, escondendo Assinatura/Conta-dono); servidor repete toda checagem; `src/server/assinatura.ts` conta gerente como assento; `src/server/equipe.ts` (papel no convite, troca de papel, link/reenvio).
+- **Onde**: `supabase/migrations/0030_gerente_enum.sql` + `0031_gerente.sql` (+ ajustes de RLS/views), `src/lib/permissoes/*`, `src/server/equipe.ts`, `src/server/assinatura.ts`, `src/app/(patrao)/*` (acesso do gerente), `src/components/*` (Equipe editável), `src/types/supabase.ts`, CLAUDE.md §4/§5/§7/§10/§11.
 - **Depende de**: ideal depois da Fase 5 (o gerente também usa o histórico).
 - **Pronto quando**:
   - um **gerente** enxerga lucro/custo/painel/fechamento/catálogo/estoque e gerencia funcionários, mas **não** acessa assinatura, **não** exclui a empresa, **não** cria gerente e **não** edita custos fixos/taxas;
@@ -141,6 +141,12 @@ Como nos planos anteriores, o CLAUDE.md é atualizado **dentro da fase** que imp
   - a assinatura passa a cobrar o gerente como assento;
   - a Equipe permite trocar papel, copiar/reenviar o link do convite;
   - os testes de **isolamento** e **funcionário-sem-custo** foram **estendidos para o gerente** (gerente vê dinheiro da própria empresa e de nenhuma outra; não enxerga billing).
+- **Feito** (branch `f5-06-gerente`, migrações **0030_gerente_enum.sql** + **0031_gerente.sql** — DUAS porque o Postgres não deixa USAR um valor novo de enum na mesma transação em que ele é criado; aplicar a 0030 primeiro, depois a 0031, cada uma no seu "Run"):
+  - **Enum `papel` + helpers**: valor `gerente` (0030); `e_gestor` (patrão OU gerente, pras leituras com dinheiro) e `e_gerente` (só gerente, pra equipe) na 0031.
+  - **RLS**: leituras financeiras (`catalogo_itens`, `ordens_servico`, `os_itens`, `movimentos_estoque`, `auditoria`, `uso_ia`, SELECT de `custos_fixos`/`taxas_pagamento`) passam a `e_gestor`; `ordens_servico` update/delete e `atualizar_os`/`historico_os` idem (gerente edita/vê qualquer OS; dia fechado segue só-patrão). `custos_fixos`/`taxas_pagamento` **escrita** continua só-patrão. Equipe: `membros_gerente_funcionario`/`convites_gerente_funcionario` deixam o gerente mexer **só** em `papel = 'funcionario'`.
+  - **Telas**: gerente roteado pras telas do patrão (`rota-por-papel`, layouts; `funcionario/layout` e `comecar` desviam o gerente). Conta esconde Assinatura/dados e deixa Empresa só-leitura; Custos só-leitura; Equipe com selo de papel, convite com papel, "tornar gerente/funcionário" e "reenviar convite" (os dois últimos e o convite-gerente **só pro patrão**).
+  - **Cobrança**: assento pago soma `funcionario` + `gerente` (`PAPEIS_PAGOS`); rebaixar pro Básico desativa os dois.
+  - **Testes**: novo `tests/gerente.test.ts` (gerente vê dinheiro da própria empresa, não de outra; não edita custos/taxas; não exclui/renomeia empresa; gerencia funcionário mas não gerente/patrão nem promove; funcionário segue sem dinheiro). Vistoria: typecheck · lint · build verdes; **140 testes** passam (fora o do gerente). **Passo manual do dono: aplicar 0030 e depois 0031** (sem elas o enum não existe e o teste falha com `invalid input value for enum papel`).
 
 ---
 
@@ -153,7 +159,7 @@ Como nos planos anteriores, o CLAUDE.md é atualizado **dentro da fase** que imp
 | 3 | `f5-03-fechamento` | "Por quem registrou" com placa/modelo/autor + alinhar tabela de pagamento | ✨ acabamento |
 | 4 | `f5-04-conta-empresa-termos` | Empresa editável (só patrão) + Termos/Privacidade conforme LGPD | ✨ feature |
 | 5 ✅ | `f5-05-historico-patio` | Histórico de edições no Pátio (relógio, cores, antes→depois, filtros, migração 0029) + tirar card da Conta | ✨ feature |
-| 6 | `f5-06-gerente` | Papel gerente (enum + RLS + telas, migração 0030) + Equipe editável + link do convite + assento pago | 🧱 núcleo (maior risco) |
+| 6 ✅ | `f5-06-gerente` | Papel gerente (enum + RLS + telas, migrações 0030+0031) + Equipe editável + link do convite + assento pago | 🧱 núcleo (maior risco) |
 
 ---
 
