@@ -5,6 +5,8 @@
 
 # next.js
 /.next/
+/.next-test/
+/.next-build/
 /out/
 /build
 next-env.d.ts

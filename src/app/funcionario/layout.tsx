@@ -19,7 +19,8 @@ export default async function LayoutFuncionario({
 }) {
   const membro = await membroAtual();
   if (!membro) redirect("/entrar");
-  if (membro.papel === "patrao") redirect("/patrao/painel");
+  // Só o funcionário fica aqui. Patrão e gerente usam as telas com dinheiro.
+  if (membro.papel !== "funcionario") redirect("/patrao/painel");
 
   const sb = await criarClienteServidor();
   const { data: emp } = await sb

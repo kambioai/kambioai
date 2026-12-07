@@ -23,7 +23,10 @@ export default async function Comecar({
   if (!user) redirect("/entrar");
 
   const membro = await membroAtual();
+  // O onboarding é só do dono. Funcionário e gerente já têm oficina: vão pra
+  // área deles (o gerente usa as telas do patrão).
   if (membro?.papel === "funcionario") redirect("/funcionario/patio");
+  if (membro?.papel === "gerente") redirect("/patrao/painel");
 
   // Sem vínculo = conta nova que ainda não criou a oficina → começa no passo 0.
   if (!membro) {

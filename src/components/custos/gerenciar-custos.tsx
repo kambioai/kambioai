@@ -22,8 +22,18 @@ interface Form {
   valorCentavos: number;
 }
 
-/** Custos do mês do patrão: listar, adicionar, editar e excluir (grava no banco). */
-export function GerenciarCustos({ custos }: { custos: CustoFixo[] }) {
+/**
+ * Custos do mês: listar, adicionar, editar e excluir (grava no banco). Só o
+ * patrão edita (PLAN-5 Fase 6); o gerente vê a lista e o total, sem controles —
+ * a RLS `custos_patrao` também barra a escrita dele no banco.
+ */
+export function GerenciarCustos({
+  custos,
+  editavel = true,
+}: {
+  custos: CustoFixo[];
+  editavel?: boolean;
+}) {
   const router = useRouter();
   const [form, setForm] = useState<Form | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -71,16 +81,18 @@ export function GerenciarCustos({ custos }: { custos: CustoFixo[] }) {
         <h1 className="font-grotesk text-titulo font-bold text-principal">
           Custos do mês
         </h1>
-        <Button
-          size="sm"
-          onClick={() => {
-            setErro(null);
-            setForm({ id: null, nome: "", valorCentavos: 0 });
-          }}
-        >
-          <Plus className="h-5 w-5" aria-hidden="true" />
-          Adicionar
-        </Button>
+        {editavel ? (
+          <Button
+            size="sm"
+            onClick={() => {
+              setErro(null);
+              setForm({ id: null, nome: "", valorCentavos: 0 });
+            }}
+          >
+            <Plus className="h-5 w-5" aria-hidden="true" />
+            Adicionar
+          </Button>
+        ) : null}
       </div>
 
       <Cartao>
@@ -134,31 +146,33 @@ export function GerenciarCustos({ custos }: { custos: CustoFixo[] }) {
                     className="text-texto-secundario"
                   />
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setErro(null);
-                      setForm({
-                        id: c.id,
-                        nome: c.nome,
-                        valorCentavos: c.valorCentavos,
-                      });
-                    }}
-                    aria-label={`Editar ${c.nome}`}
-                    className="grid h-9 w-9 place-items-center rounded-lg text-texto-secundario outline-none hover:bg-fundo hover:text-principal focus-visible:ring-2 focus-visible:ring-principal"
-                  >
-                    <Pencil className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setParaExcluir(c)}
-                    aria-label={`Excluir ${c.nome}`}
-                    className="grid h-9 w-9 place-items-center rounded-lg text-texto-secundario outline-none hover:bg-fundo hover:text-erro focus-visible:ring-2 focus-visible:ring-principal"
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
+                {editavel ? (
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErro(null);
+                        setForm({
+                          id: c.id,
+                          nome: c.nome,
+                          valorCentavos: c.valorCentavos,
+                        });
+                      }}
+                      aria-label={`Editar ${c.nome}`}
+                      className="grid h-9 w-9 place-items-center rounded-lg text-texto-secundario outline-none hover:bg-fundo hover:text-principal focus-visible:ring-2 focus-visible:ring-principal"
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setParaExcluir(c)}
+                      aria-label={`Excluir ${c.nome}`}
+                      className="grid h-9 w-9 place-items-center rounded-lg text-texto-secundario outline-none hover:bg-fundo hover:text-erro focus-visible:ring-2 focus-visible:ring-principal"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : null}
               </li>
             ),
           )}

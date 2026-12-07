@@ -84,10 +84,13 @@ export function PainelFechamento({
   fechamento,
   contas,
   historico,
+  podeEditarCustos,
 }: {
   fechamento: Fechamento;
   contas: ContasDoMes;
   historico: FechamentoHistorico[];
+  // Só o patrão vê o atalho "Editar custos" (PLAN-5 Fase 6); o gerente só lê.
+  podeEditarCustos: boolean;
 }) {
   const [aba, setAba] = useState<Aba>("dia");
 
@@ -111,7 +114,7 @@ export function PainelFechamento({
       {aba === "dia" ? (
         <AbaDia fechamento={fechamento} />
       ) : aba === "contas" ? (
-        <AbaContas contas={contas} />
+        <AbaContas contas={contas} podeEditar={podeEditarCustos} />
       ) : (
         <AbaHistorico historico={historico} />
       )}
@@ -189,14 +192,22 @@ function AbaDia({ fechamento }: { fechamento: Fechamento }) {
 }
 
 // ----- Aba: Contas do mês -----
-function AbaContas({ contas }: { contas: ContasDoMes }) {
+function AbaContas({
+  contas,
+  podeEditar,
+}: {
+  contas: ContasDoMes;
+  podeEditar: boolean;
+}) {
   return (
     <Cartao>
       <div className="mb-3 flex items-center justify-between gap-3">
         <CartaoTitulo>Contas do mês</CartaoTitulo>
-        <Button asChild variant="secundario" size="sm">
-          <Link href="/patrao/custos">Editar custos</Link>
-        </Button>
+        {podeEditar ? (
+          <Button asChild variant="secundario" size="sm">
+            <Link href="/patrao/custos">Editar custos</Link>
+          </Button>
+        ) : null}
       </div>
       <p className="mb-2 font-grotesk text-titulo font-bold text-principal">
         <ValorReais centavos={contas.totalCentavos} />

@@ -7,6 +7,11 @@ import {
   limpar,
   temSupabase,
 } from "./apoio-supabase";
+import type { Database } from "@/types/supabase";
+
+// Linha do histórico (tipo gerado), para o cliente de teste (sem generic) não
+// cair em `any` implícito no callback do `.find`.
+type LinhaHist = Database["public"]["Functions"]["historico_os"]["Returns"][number];
 
 // PLAN-5 Fase 5 — histórico de edições de OS no Pátio (RPC `historico_os`).
 // A regra mais sensível: o FUNCIONÁRIO vê o histórico SEM dinheiro (valor/custo
@@ -66,7 +71,7 @@ d("Histórico de edições (historico_os)", () => {
     // Patrão: vê a edição COM valor e custo.
     const { data: hp, error: eHp } = await patrao.sb.rpc("historico_os");
     expect(eHp).toBeNull();
-    const linhaP = (hp ?? []).find((r) => r.registro_id === osId);
+    const linhaP = (hp ?? []).find((r: LinhaHist) => r.registro_id === osId);
     expect(linhaP).toBeTruthy();
     expect(linhaP?.acao).toBe("criada");
     expect(linhaP?.total_depois).toBe(35000);
@@ -75,7 +80,7 @@ d("Histórico de edições (historico_os)", () => {
     // Funcionário: vê a MESMA edição, mas SEM dinheiro (null).
     const { data: hf, error: eHf } = await func.sb.rpc("historico_os");
     expect(eHf).toBeNull();
-    const linhaF = (hf ?? []).find((r) => r.registro_id === osId);
+    const linhaF = (hf ?? []).find((r: LinhaHist) => r.registro_id === osId);
     expect(linhaF).toBeTruthy();
     expect(linhaF?.total_depois).toBeNull();
     expect(linhaF?.custo_depois).toBeNull();
@@ -92,6 +97,6 @@ d("Histórico de edições (historico_os)", () => {
     empresas.push(outro.empresaId);
     usuarios.push(outro.userId);
     const { data: ho } = await outro.sb.rpc("historico_os");
-    expect((ho ?? []).some((r) => r.registro_id === osId)).toBe(false);
+    expect((ho ?? []).some((r: LinhaHist) => r.registro_id === osId)).toBe(false);
   });
 });

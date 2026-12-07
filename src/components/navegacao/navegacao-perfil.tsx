@@ -14,9 +14,18 @@ import { configPerfis, type ItemNav, type PerfilApp } from "./perfis";
  * Celular: barra no rodapé, com o Falar saltando no centro.
  * Computador: barra lateral à esquerda, mesmos botões, mesma ordem.
  */
-export function NavegacaoPerfil({ perfil }: { perfil: PerfilApp }) {
+export function NavegacaoPerfil({
+  perfil,
+  rotulo,
+}: {
+  perfil: PerfilApp;
+  // O gerente usa o perfil "patrao" (mesmas telas), mas o rótulo do menu mostra
+  // "Gerente" (PLAN-5 Fase 6). Sem `rotulo`, cai no nome padrão do perfil.
+  rotulo?: string;
+}) {
   const pathname = usePathname();
   const cfg = configPerfis[perfil];
+  const nome = rotulo ?? cfg.nome;
 
   const estaAtivo = (href: string) =>
     pathname === href || pathname.startsWith(href + "/");
@@ -30,7 +39,7 @@ export function NavegacaoPerfil({ perfil }: { perfil: PerfilApp }) {
     <>
       {/* ----- Celular: barra no rodapé ----- */}
       <nav
-        aria-label={`Navegação ${cfg.nome}`}
+        aria-label={`Navegação ${nome}`}
         className="fixed inset-x-0 bottom-0 z-40 border-t border-linha bg-superficie md:hidden"
       >
         <ul className="mx-auto flex h-16 max-w-3xl items-stretch justify-around px-1">
@@ -64,10 +73,10 @@ export function NavegacaoPerfil({ perfil }: { perfil: PerfilApp }) {
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-linha bg-superficie md:flex">
         {/* px-6 alinha o logo/nome com a coluna de ícones dos itens (ul px-3 + item px-3). */}
         <div className="px-6 py-5">
-          <Link href={cfg.inicio} aria-label={`Início — ${cfg.nome}`}>
+          <Link href={cfg.inicio} aria-label={`Início — ${nome}`}>
             <Logo tamanho={32} comNome />
           </Link>
-          <p className="mt-2 text-legenda text-texto-secundario">{cfg.nome}</p>
+          <p className="mt-2 text-legenda text-texto-secundario">{nome}</p>
         </div>
         <ul className="flex-1 space-y-1 px-3">
           {esquerda.map((item) => (

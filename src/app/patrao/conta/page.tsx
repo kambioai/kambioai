@@ -11,6 +11,7 @@ import { AtivarPush } from "@/components/push/ativar-push";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { lerAssinatura, lerDadosConta } from "@/lib/dados";
+import { membroAtual } from "@/lib/permissoes";
 import type { StatusAssinatura } from "@/lib/stripe/acesso";
 
 const ASSINATURA_ROTULO: Record<
@@ -28,11 +29,15 @@ const ASSINATURA_ROTULO: Record<
 };
 
 export default async function Conta() {
-  const [{ empresa }, assinatura] = await Promise.all([
+  const [{ empresa }, assinatura, membro] = await Promise.all([
     lerDadosConta(),
     lerAssinatura(),
+    membroAtual(),
   ]);
   const badge = ASSINATURA_ROTULO[assinatura.status];
+  // Assinatura, exportação e exclusão são do DONO. O gerente vê a Conta (push,
+  // empresa só-leitura, sair), mas não mexe em cobrança nem nos dados da oficina.
+  const ehPatrao = membro?.papel === "patrao";
 
   return (
     <section className="space-y-5">
@@ -43,36 +48,38 @@ export default async function Conta() {
         <BotaoApp />
       </div>
 
-      <Cartao>
-        <CartaoTitulo>Assinatura</CartaoTitulo>
-        <div className="mt-1 flex items-center justify-between gap-3">
-          <div>
-            <p className="font-grotesk text-titulo font-bold text-principal">
-              Kambio {assinatura.plano}
-            </p>
-            <p className="mt-1 text-corpo text-texto-secundario">
-              <ValorReais
-                centavos={assinatura.valorCentavos}
-                className="text-texto"
-              />
-              /mês
-            </p>
+      {ehPatrao ? (
+        <Cartao>
+          <CartaoTitulo>Assinatura</CartaoTitulo>
+          <div className="mt-1 flex items-center justify-between gap-3">
+            <div>
+              <p className="font-grotesk text-titulo font-bold text-principal">
+                Kambio {assinatura.plano}
+              </p>
+              <p className="mt-1 text-corpo text-texto-secundario">
+                <ValorReais
+                  centavos={assinatura.valorCentavos}
+                  className="text-texto"
+                />
+                /mês
+              </p>
+            </div>
+            <span
+              className={`rounded-full px-3 py-1 text-legenda font-medium ${badge.classe}`}
+            >
+              {badge.texto}
+            </span>
           </div>
-          <span
-            className={`rounded-full px-3 py-1 text-legenda font-medium ${badge.classe}`}
-          >
-            {badge.texto}
-          </span>
-        </div>
-        {assinatura.jaAssinou ? (
-          <>
-            <BotaoPortal className="mt-3" />
-            <GerenciarPlano plano={assinatura.plano} />
-          </>
-        ) : (
-          <BotaoAssinar className="mt-3">Assinar o Kambio</BotaoAssinar>
-        )}
-      </Cartao>
+          {assinatura.jaAssinou ? (
+            <>
+              <BotaoPortal className="mt-3" />
+              <GerenciarPlano plano={assinatura.plano} />
+            </>
+          ) : (
+            <BotaoAssinar className="mt-3">Assinar o Kambio</BotaoAssinar>
+          )}
+        </Cartao>
+      ) : null}
 
       <AtivarPush />
 
@@ -83,9 +90,10 @@ export default async function Conta() {
           segmento: empresa.segmento,
           segmentoLivre: empresa.segmentoLivre,
         }}
+        editavel={ehPatrao}
       />
 
-      <DadosLgpd />
+      {ehPatrao ? <DadosLgpd /> : null}
 
       <BotaoSair className="w-full" />
     </section>

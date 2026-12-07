@@ -55,7 +55,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ erro: "Não autenticado." }, { status: 401 });
     }
     const editavel =
-      membro.papel === "patrao"
+      membro.papel !== "funcionario"
         ? await buscarIntentOrdem(osId)
         : await buscarIntentOrdemFuncionario(osId);
     if (!editavel) {

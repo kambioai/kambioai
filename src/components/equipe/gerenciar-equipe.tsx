@@ -2,41 +2,85 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Link2, Lock, Trash2, UserPlus, X } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Link2,
+  Lock,
+  Mail,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  X,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Cartao } from "@/components/ui/cartao";
 import { ModalConfirmacao } from "@/components/ui/modal-confirmacao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import {
+  alterarPapelMembro,
   cancelarConvite,
   criarConvite,
   definirAtivoFuncionario,
   excluirFuncionario,
+  reenviarConvite,
 } from "@/server/equipe";
 import { atualizarParaPro } from "@/server/assinatura";
 import type { ConvitePendente, FuncionarioResumo } from "@/lib/dados";
 import type { Plano } from "@/lib/stripe/planos";
 
-/** Ação de funcionário aguardando confirmação no modal do app (M6.3). */
+/** Ação da equipe aguardando confirmação no modal do app. */
 type Confirmacao =
   | { tipo: "alternar"; id: string; nome: string; ativo: boolean }
-  | { tipo: "excluir"; id: string; nome: string };
+  | { tipo: "excluir"; id: string; nome: string }
+  | {
+      tipo: "papel";
+      id: string;
+      nome: string;
+      para: "funcionario" | "gerente";
+    };
 
-/** Gestão da equipe: convidar por link, cancelar convite, ativar/desativar. */
+/** Selo do papel na lista da equipe. Gerente em marinho; funcionário discreto. */
+function SeloPapel({ papel }: { papel: "funcionario" | "gerente" }) {
+  if (papel === "gerente") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-principal/10 px-2.5 py-0.5 text-legenda font-medium text-principal">
+        <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+        Gerente
+      </span>
+    );
+  }
+  return (
+    <span className="rounded-full bg-fundo px-2.5 py-0.5 text-legenda font-medium text-texto-secundario">
+      Funcionário
+    </span>
+  );
+}
+
+/**
+ * Gestão da equipe (PLAN-5 Fase 6). Patrão e gerente usam esta tela; o `souPatrao`
+ * decide o que aparece: só o patrão convida gerente e troca o papel da equipe
+ * (funcionário↔gerente). O gerente gerencia apenas funcionários.
+ */
 export function GerenciarEquipe({
   funcionarios,
   convites,
   plano,
+  souPatrao,
 }: {
   funcionarios: FuncionarioResumo[];
   convites: ConvitePendente[];
   plano: Plano;
+  souPatrao: boolean;
 }) {
   const router = useRouter();
   const [abrindo, setAbrindo] = useState(false);
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
+  const [papelNovo, setPapelNovo] = useState<"funcionario" | "gerente">(
+    "funcionario",
+  );
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [confirmacao, setConfirmacao] = useState<Confirmacao | null>(null);
@@ -56,11 +100,14 @@ export function GerenciarEquipe({
   async function enviarConvite() {
     setErro(null);
     setOcupado(true);
-    const r = await criarConvite({ nome, email });
+    // Só o patrão pode convidar gerente; se não for, cai pra funcionário.
+    const papel = souPatrao ? papelNovo : "funcionario";
+    const r = await criarConvite({ nome, email, papel });
     setOcupado(false);
     if (!r.ok) return setErro(r.erro);
     setNome("");
     setEmail("");
+    setPapelNovo("funcionario");
     setAbrindo(false);
     router.refresh();
   }
@@ -72,7 +119,16 @@ export function GerenciarEquipe({
     router.refresh();
   }
 
-  // Desativar/reativar e excluir passam pelo modal de confirmação do app (M6.3).
+  async function reenviar(id: string) {
+    setErro(null);
+    setOcupado(true);
+    const r = await reenviarConvite(id);
+    setOcupado(false);
+    if (!r.ok) return setErro(r.erro);
+    router.refresh();
+  }
+
+  // Desativar/reativar, excluir e mudar papel passam pelo modal de confirmação.
   async function confirmar() {
     if (!confirmacao) return;
     setErro(null);
@@ -80,7 +136,9 @@ export function GerenciarEquipe({
     const r =
       confirmacao.tipo === "excluir"
         ? await excluirFuncionario(confirmacao.id)
-        : await definirAtivoFuncionario(confirmacao.id, !confirmacao.ativo);
+        : confirmacao.tipo === "papel"
+          ? await alterarPapelMembro(confirmacao.id, confirmacao.para)
+          : await definirAtivoFuncionario(confirmacao.id, !confirmacao.ativo);
     setOcupado(false);
     setConfirmacao(null);
     if (!r.ok) return setErro(r.erro);
@@ -89,7 +147,7 @@ export function GerenciarEquipe({
 
   const temConteudo = funcionarios.length > 0 || convites.length > 0;
 
-  // Texto do modal conforme a ação pendente (desativar / reativar / excluir).
+  // Texto do modal conforme a ação pendente.
   const txtConf =
     confirmacao === null
       ? null
@@ -101,20 +159,36 @@ export function GerenciarEquipe({
             confirmar: "Excluir",
             perigo: true,
           }
-        : confirmacao.ativo
-          ? {
-              titulo: `Desativar ${confirmacao.nome}?`,
-              mensagem:
-                "O acesso dele é cortado na hora. Você pode reativar quando quiser.",
-              confirmar: "Desativar",
-              perigo: true,
-            }
-          : {
-              titulo: `Reativar ${confirmacao.nome}?`,
-              mensagem: "Ele volta a registrar OS pela conta dele.",
-              confirmar: "Reativar",
-              perigo: false,
-            };
+        : confirmacao.tipo === "papel"
+          ? confirmacao.para === "gerente"
+            ? {
+                titulo: `Tornar ${confirmacao.nome} gerente?`,
+                mensagem:
+                  "O gerente vê lucro, custo, painel, fechamento e gerencia funcionários. Não mexe na assinatura, não exclui a oficina e não cria outros gerentes.",
+                confirmar: "Tornar gerente",
+                perigo: false,
+              }
+            : {
+                titulo: `Tornar ${confirmacao.nome} funcionário?`,
+                mensagem:
+                  "Ele deixa de ver dinheiro: passa a registrar OS sem custo nem lucro, como funcionário.",
+                confirmar: "Tornar funcionário",
+                perigo: false,
+              }
+          : confirmacao.ativo
+            ? {
+                titulo: `Desativar ${confirmacao.nome}?`,
+                mensagem:
+                  "O acesso dele é cortado na hora. Você pode reativar quando quiser.",
+                confirmar: "Desativar",
+                perigo: true,
+              }
+            : {
+                titulo: `Reativar ${confirmacao.nome}?`,
+                mensagem: "Ele volta a registrar OS pela conta dele.",
+                confirmar: "Reativar",
+                perigo: false,
+              };
 
   // Plano Básico: equipe bloqueada, com upgrade pro PRO (PLAN-2 Fase 4).
   if (plano === "basico") {
@@ -141,8 +215,8 @@ export function GerenciarEquipe({
           </p>
           <ul className="space-y-1.5 text-left">
             {[
-              "2 funcionários inclusos",
-              "Funcionário a mais por R$ 29,90/mês",
+              "2 pessoas inclusas (funcionário ou gerente)",
+              "Pessoa a mais por R$ 29,90/mês",
               "Convite por link e por e-mail",
             ].map((it) => (
               <li
@@ -158,13 +232,21 @@ export function GerenciarEquipe({
               </li>
             ))}
           </ul>
-          <Button className="w-full" onClick={upgradePro} disabled={ocupado}>
-            {ocupado ? "Atualizando..." : "Assine o PRO para liberar"}
-          </Button>
-          <p className="text-legenda text-texto-secundario">
-            A troca é proporcional, cobrada no cartão já cadastrado. Você vira PRO
-            na hora.
-          </p>
+          {souPatrao ? (
+            <>
+              <Button className="w-full" onClick={upgradePro} disabled={ocupado}>
+                {ocupado ? "Atualizando..." : "Assine o PRO para liberar"}
+              </Button>
+              <p className="text-legenda text-texto-secundario">
+                A troca é proporcional, cobrada no cartão já cadastrado. Você vira
+                PRO na hora.
+              </p>
+            </>
+          ) : (
+            <p className="text-legenda text-texto-secundario">
+              Fale com o dono da oficina para liberar a equipe.
+            </p>
+          )}
         </Cartao>
       </section>
     );
@@ -191,16 +273,52 @@ export function GerenciarEquipe({
       {abrindo ? (
         <Cartao className="space-y-3 border-principal">
           <p className="font-grotesk font-bold text-principal">
-            Convidar funcionário
+            Convidar {souPatrao && papelNovo === "gerente" ? "gerente" : "funcionário"}
           </p>
           {erro ? (
             <p className="rounded-xl bg-erro-fundo px-3 py-2 text-legenda text-erro">
               {erro}
             </p>
           ) : null}
+
+          {/* Só o patrão escolhe convidar como gerente (PLAN-5 Fase 6). */}
+          {souPatrao ? (
+            <div className="space-y-1.5">
+              <span className="block text-legenda font-medium text-texto">
+                Papel
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { v: "funcionario", t: "Funcionário" },
+                    { v: "gerente", t: "Gerente" },
+                  ] as const
+                ).map((op) => (
+                  <button
+                    key={op.v}
+                    type="button"
+                    onClick={() => setPapelNovo(op.v)}
+                    className={
+                      papelNovo === op.v
+                        ? "h-11 rounded-xl border border-principal bg-principal/10 text-corpo font-medium text-principal"
+                        : "h-11 rounded-xl border border-linha bg-superficie text-corpo text-texto-secundario"
+                    }
+                  >
+                    {op.t}
+                  </button>
+                ))}
+              </div>
+              <p className="text-legenda text-texto-secundario">
+                {papelNovo === "gerente"
+                  ? "O gerente vê dinheiro (lucro, custo, painel) e gerencia funcionários — mas não mexe na assinatura."
+                  : "O funcionário registra OS e nunca vê custo nem lucro."}
+              </p>
+            </div>
+          ) : null}
+
           <label className="block space-y-1.5">
             <span className="block text-legenda font-medium text-texto">
-              Nome do funcionário
+              Nome
             </span>
             <input
               value={nome}
@@ -222,8 +340,8 @@ export function GerenciarEquipe({
             />
           </label>
           <p className="text-legenda text-texto-secundario">
-            Você vai gerar um link pra enviar ao funcionário. Ele cria a senha e
-            já entra na equipe.
+            Você vai gerar um link pra enviar à pessoa. Ela cria a senha e já
+            entra na equipe.
           </p>
           <div className="flex gap-2">
             <Button
@@ -246,12 +364,12 @@ export function GerenciarEquipe({
 
       {!temConteudo && !abrindo ? (
         <EstadoVazio
-          titulo="Nenhum funcionário ainda"
-          mensagem="Convide alguém para registrar OS por você. Cada funcionário tem o próprio login e não vê custo nem lucro."
+          titulo="Ninguém na equipe ainda"
+          mensagem="Convide alguém para registrar OS por você. Cada pessoa tem o próprio login; o funcionário não vê custo nem lucro."
           icone={UserPlus}
           acao={
             <Button variant="principal" onClick={() => setAbrindo(true)}>
-              Convidar funcionário
+              Convidar
             </Button>
           }
         />
@@ -269,6 +387,7 @@ export function GerenciarEquipe({
                 convite={c}
                 ocupado={ocupado}
                 aoCancelar={() => removerConvite(c.id)}
+                aoReenviar={() => reenviar(c.id)}
               />
             ))}
           </ul>
@@ -278,14 +397,17 @@ export function GerenciarEquipe({
       {funcionarios.length > 0 ? (
         <div className="space-y-3">
           <h2 className="text-legenda font-medium text-texto-secundario">
-            Funcionários
+            Equipe
           </h2>
           <ul className="space-y-3">
             {funcionarios.map((f) => (
               <Cartao key={f.id} className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="font-medium text-texto">{f.nome}</p>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate font-medium text-texto">{f.nome}</p>
+                      <SeloPapel papel={f.papel} />
+                    </div>
                     <p className="text-legenda text-texto-secundario">
                       {f.osNoMes} OS no mês
                     </p>
@@ -293,13 +415,37 @@ export function GerenciarEquipe({
                   <span
                     className={
                       f.ativo
-                        ? "rounded-full bg-confirmado/10 px-3 py-1 text-legenda font-medium text-confirmado"
-                        : "rounded-full bg-fundo px-3 py-1 text-legenda font-medium text-texto-secundario"
+                        ? "shrink-0 rounded-full bg-confirmado/10 px-3 py-1 text-legenda font-medium text-confirmado"
+                        : "shrink-0 rounded-full bg-fundo px-3 py-1 text-legenda font-medium text-texto-secundario"
                     }
                   >
                     {f.ativo ? "Ativo" : "Inativo"}
                   </span>
                 </div>
+
+                {/* Só o patrão troca o papel (funcionário↔gerente). */}
+                {souPatrao ? (
+                  <Button
+                    variant="secundario"
+                    size="sm"
+                    className="w-full"
+                    onClick={() =>
+                      setConfirmacao({
+                        tipo: "papel",
+                        id: f.id,
+                        nome: f.nome,
+                        para: f.papel === "gerente" ? "funcionario" : "gerente",
+                      })
+                    }
+                    disabled={ocupado}
+                  >
+                    <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                    {f.papel === "gerente"
+                      ? "Tornar funcionário"
+                      : "Tornar gerente"}
+                  </Button>
+                ) : null}
+
                 <div className="flex gap-2">
                   <Button
                     variant="secundario"
@@ -358,10 +504,12 @@ function ConviteCard({
   convite,
   ocupado,
   aoCancelar,
+  aoReenviar,
 }: {
   convite: ConvitePendente;
   ocupado: boolean;
   aoCancelar: () => void;
+  aoReenviar: () => void;
 }) {
   const [copiado, setCopiado] = useState(false);
   const link =
@@ -382,9 +530,10 @@ function ConviteCard({
   return (
     <Cartao className="space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Link2 className="h-5 w-5 text-destaque" aria-hidden="true" />
-          <p className="font-medium text-texto">{convite.nome}</p>
+        <div className="flex min-w-0 items-center gap-2">
+          <Link2 className="h-5 w-5 shrink-0 text-destaque" aria-hidden="true" />
+          <p className="truncate font-medium text-texto">{convite.nome}</p>
+          <SeloPapel papel={convite.papel} />
         </div>
         <Button
           variant="secundario"
@@ -423,6 +572,18 @@ function ConviteCard({
           )}
         </Button>
       </div>
+      {convite.temEmail ? (
+        <Button
+          variant="secundario"
+          size="sm"
+          className="w-full"
+          onClick={aoReenviar}
+          disabled={ocupado}
+        >
+          <Mail className="h-4 w-4" aria-hidden="true" />
+          Reenviar e-mail do convite
+        </Button>
+      ) : null}
     </Cartao>
   );
 }

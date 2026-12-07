@@ -28,6 +28,7 @@ export async function rotaPorPapel(sb: SupabaseClient): Promise<string> {
     .eq("ativo", true)
     .maybeSingle();
   if (!data) return "/comecar";
+  // Gerente usa as telas do patrão (com dinheiro); funcionário vai pro Pátio.
   return data.papel === "funcionario"
     ? "/funcionario/patio"
     : "/patrao/painel";

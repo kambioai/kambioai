@@ -188,7 +188,9 @@ export async function carregarContexto(): Promise<Contexto | null> {
   }
 
   return {
-    papel: membro.papel,
+    // O gerente usa o pipeline COMO patrão (vê dinheiro, usa o valor falado).
+    // Só o funcionário tem o tratamento restrito (PLAN-5 Fase 6).
+    papel: membro.papel === "funcionario" ? "funcionario" : "patrao",
     empresaId: membro.empresa_id,
     userId: user.id,
     catalogo,
@@ -551,6 +553,18 @@ export function processar(
     ? `${rotuloPagamento[intent.forma]}${intent.parcelas > 1 ? ` ${intent.parcelas}×` : ""}`
     : "Orçamento";
 
+  // Grava de volta no intent a variante que o servidor RESOLVEU (automática,
+  // quando há uma só pro carro) — pro editor "Corrigir" já abrir com a peça
+  // selecionada, e o recalcular/confirmar partirem da mesma escolha. Itens sem
+  // variante ficam como estavam (null). `resolvidos` é 1:1 com `intent.itens`.
+  const intentResolvido: IntentOS = {
+    ...intent,
+    itens: intent.itens.map((it, i) => ({
+      ...it,
+      varianteId: resolvidos[i]?.varianteId ?? it.varianteId,
+    })),
+  };
+
   return {
     resolvidos,
     totais,
@@ -580,7 +594,7 @@ export function processar(
       mostrarDinheiro: !ehFuncionario,
       transcricao: intent.transcricao,
       avisos,
-      intent,
+      intent: intentResolvido,
     },
   };
 }
