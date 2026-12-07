@@ -8,12 +8,20 @@ import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { buscarEmpresaAdmin } from "@/lib/dados/admin";
+import type { EmpresaAdmin } from "@/lib/mock/admin";
 import { rotuloSegmento } from "@/lib/rotulos";
 
 function diasLabel(dias: number): string {
   if (dias === 0) return "hoje";
   if (dias === 1) return "há 1 dia";
   return `há ${dias} dias`;
+}
+
+/** "X funcionário(s) · Y gerente(s)" — assentos pagos da oficina. */
+function rotuloEquipe({ funcionarios, gerentes }: EmpresaAdmin): string {
+  const f = `${funcionarios} ${funcionarios === 1 ? "funcionário" : "funcionários"}`;
+  const g = `${gerentes} ${gerentes === 1 ? "gerente" : "gerentes"}`;
+  return `${f} · ${g}`;
 }
 
 export default async function FichaEmpresa({
@@ -61,7 +69,7 @@ export default async function FichaEmpresa({
               <Dado rotulo="Mensalidade">
                 <ValorReais centavos={empresa.mrrCentavos} />
               </Dado>
-              <Dado rotulo="Funcionários">{empresa.funcionarios}</Dado>
+              <Dado rotulo="Equipe">{rotuloEquipe(empresa)}</Dado>
               <Dado rotulo="Cliente desde">
                 {diasLabel(empresa.desdeDias)}
               </Dado>

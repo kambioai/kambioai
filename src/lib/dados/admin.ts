@@ -6,7 +6,7 @@ import "server-only";
 // do /admin (ehAdmin). Dinheiro em centavos. Dados da oficina em si só em modo
 // suporte (outra rota, registrada).
 
-import { mrrEmpresaCentavos, taxaCorrecao } from "@/lib/admin/metricas";
+import { assentosPagos, mrrEmpresaCentavos, taxaCorrecao } from "@/lib/admin/metricas";
 import { custoCentavos } from "@/lib/ia/custo";
 import type { Plano } from "@/lib/stripe/planos";
 import { PRECOS } from "@/lib/stripe/planos";
@@ -71,8 +71,8 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
         .order("criado_em"),
       svc
         .from("membros")
-        .select("empresa_id")
-        .eq("papel", "funcionario")
+        .select("empresa_id, papel")
+        .in("papel", ["funcionario", "gerente"])
         .eq("ativo", true),
       svc
         .from("uso_ia")
@@ -81,9 +81,13 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
       svc.from("ordens_servico").select("empresa_id, criado_em"),
     ]);
 
+  // Assentos pagos = funcionários + gerentes (PLAN-6 F2). Contamos separado por
+  // papel: o MRR/adicionais usam a soma (igual ao Stripe); a ficha exibe cada um.
   const funcPorEmpresa = new Map<string, number>();
+  const gerPorEmpresa = new Map<string, number>();
   for (const m of membros ?? []) {
-    funcPorEmpresa.set(m.empresa_id, (funcPorEmpresa.get(m.empresa_id) ?? 0) + 1);
+    const mapa = m.papel === "gerente" ? gerPorEmpresa : funcPorEmpresa;
+    mapa.set(m.empresa_id, (mapa.get(m.empresa_id) ?? 0) + 1);
   }
 
   // Custo da IA (PLAN-6 F1): some os INSUMOS do mês e calcula o custo UMA vez no
@@ -124,6 +128,8 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
     const planoChave: Plano = e.plano === "pro" ? "pro" : "basico";
     const status = (e.status_assinatura ?? "teste") as StatusAssinatura;
     const funcionarios = funcPorEmpresa.get(e.id) ?? 0;
+    const gerentes = gerPorEmpresa.get(e.id) ?? 0;
+    const assentos = assentosPagos(funcionarios, gerentes);
     const ia = iaPorEmpresa.get(e.id);
     const ultima = ultimaOS.get(e.id);
     return {
@@ -134,7 +140,8 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
       plano: planoChave === "pro" ? "PRO" : "Básico",
       status,
       funcionarios,
-      mrrCentavos: mrrEmpresaCentavos(planoChave, status, funcionarios),
+      gerentes,
+      mrrCentavos: mrrEmpresaCentavos(planoChave, status, assentos),
       custoIaMesCentavos: ia
         ? custoCentavos({
             tokensEntrada: ia.tokensEntrada,
@@ -309,7 +316,7 @@ export async function lerPlanosAdmin(): Promise<PlanosAdmin> {
   const assinantesBasico = ativas.filter((e) => e.planoChave === "basico").length;
   const assinantesPro = ativas.filter((e) => e.planoChave === "pro").length;
   const adicionais = ativas.reduce(
-    (s, e) => s + Math.max(0, e.funcionarios - 2),
+    (s, e) => s + Math.max(0, assentosPagos(e.funcionarios, e.gerentes) - 2),
     0,
   );
 

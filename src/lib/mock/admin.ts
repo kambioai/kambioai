@@ -12,7 +12,10 @@ export interface EmpresaAdmin {
   cidade: string;
   plano: "Básico" | "PRO";
   status: StatusAssinatura;
+  /** Só funcionários ativos (para exibição). */
   funcionarios: number;
+  /** Só gerentes ativos (para exibição). Assentos pagos = funcionários + gerentes. */
+  gerentes: number;
   /** Valor mensal da assinatura (0 se em teste, bloqueada ou cancelada). */
   mrrCentavos: number;
   custoIaMesCentavos: number;
@@ -31,6 +34,7 @@ export const empresasAdminMock: EmpresaAdmin[] = [
     plano: "PRO",
     status: "ativa",
     funcionarios: 3,
+    gerentes: 0,
     mrrCentavos: 20980,
     custoIaMesCentavos: 1850,
     taxaCorrecao: 0.08,
@@ -44,7 +48,8 @@ export const empresasAdminMock: EmpresaAdmin[] = [
     cidade: "Aparecida de Goiânia",
     plano: "PRO",
     status: "ativa",
-    funcionarios: 2,
+    funcionarios: 1,
+    gerentes: 1,
     mrrCentavos: 17990,
     custoIaMesCentavos: 2400,
     taxaCorrecao: 0.12,
@@ -59,6 +64,7 @@ export const empresasAdminMock: EmpresaAdmin[] = [
     plano: "Básico",
     status: "ativa",
     funcionarios: 0,
+    gerentes: 0,
     mrrCentavos: 12990,
     custoIaMesCentavos: 900,
     taxaCorrecao: 0.05,
@@ -72,7 +78,8 @@ export const empresasAdminMock: EmpresaAdmin[] = [
     cidade: "Senador Canedo",
     plano: "PRO",
     status: "ativa",
-    funcionarios: 4,
+    funcionarios: 3,
+    gerentes: 1,
     mrrCentavos: 23970,
     custoIaMesCentavos: 3100,
     taxaCorrecao: 0.09,
@@ -87,6 +94,7 @@ export const empresasAdminMock: EmpresaAdmin[] = [
     plano: "Básico",
     status: "inadimplente",
     funcionarios: 0,
+    gerentes: 0,
     mrrCentavos: 12990,
     custoIaMesCentavos: 1100,
     taxaCorrecao: 0.1,
@@ -101,6 +109,7 @@ export const empresasAdminMock: EmpresaAdmin[] = [
     plano: "Básico",
     status: "teste",
     funcionarios: 0,
+    gerentes: 0,
     mrrCentavos: 0,
     custoIaMesCentavos: 420,
     taxaCorrecao: 0.15,
@@ -115,6 +124,7 @@ export const empresasAdminMock: EmpresaAdmin[] = [
     plano: "Básico",
     status: "bloqueada",
     funcionarios: 0,
+    gerentes: 0,
     mrrCentavos: 0,
     custoIaMesCentavos: 180,
     taxaCorrecao: 0.22,
