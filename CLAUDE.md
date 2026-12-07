@@ -141,7 +141,7 @@ Regras gerais:
 | `lembretes` | Lembretes e retornos de cliente | `texto`, `data_hora`, `veiculo_id` (null se não for retorno), `enviado`, `empresa_id` |
 | `push_inscricoes` | Celulares que aceitaram push | `usuario_id`, `endpoint`, `chaves` (jsonb), `empresa_id` |
 | `auditoria` | Histórico de alterações | `tabela`, `registro_id`, `antes` (jsonb), `depois` (jsonb), `autor_id`, `data`, `empresa_id` |
-| `uso_ia` | Cada chamada à IA | `empresa_id`, `tokens_entrada`, `tokens_saida`, `custo`, `corrigido` (bool) |
+| `uso_ia` | Cada chamada à IA | `empresa_id`, `tokens_entrada`, `tokens_saida`, `segundos_audio`, `corrigido` (bool). *(`custo` existe mas está **obsoleto** — o custo por chamada é fração de centavo e arredondaria a 0; o admin calcula o custo a partir dos **agregados do mês** — tokens + segundos — via `src/lib/ia/custo.ts`. Migração **0032**, PLAN-6 Fase 1.)* |
 
 ### Status de OS
 
@@ -196,7 +196,7 @@ Fluxo completo (detalhe no PRD §"Pipeline de voz"):
    - marca campos faltantes ou de baixa confiança.
 6. **Cartão de confirmação**: campos duvidosos destacados. Funcionário não recebe custo nem lucro.
 7. **Confirmar**: servidor grava OS + itens + baixa de estoque + auditoria em **uma transação**.
-8. **Registro de uso**: grava em `uso_ia` tokens, custo e se o usuário corrigiu algo.
+8. **Registro de uso**: grava em `uso_ia` os **insumos** (`tokens_entrada`, `tokens_saida`, `segundos_audio`) — não o custo pronto. O `corrigido` vira `true` quando o usuário corrige algo no cartão (a rota `voz/recalcular` recebe o `usoIaId` e marca). O **custo em reais** é calculado no admin a partir dos agregados do mês (`custoCentavos` em `src/lib/ia/custo.ts`), arredondando **uma vez** sobre o total — guardar centavos por chamada zeraria o mês (fração de centavo por chamada). Preços do Groq ficam em constantes ajustáveis (`PRECOS_GROQ`).
 
 **Esquema da resposta da IA** (valide com Zod):
 

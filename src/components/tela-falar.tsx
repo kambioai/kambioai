@@ -143,6 +143,9 @@ export function TelaFalar({
   const [modo, setModo] = useState<Modo>("inicio");
   const [erro, setErro] = useState<string | null>(null);
   const [cartao, setCartao] = useState<CartaoVoz | null>(null);
+  // Id da linha de uso da IA (PLAN-6 F1): acompanha o cartão pra marcar
+  // `corrigido=true` quando o usuário edita o cartão (recalcular).
+  const [usoIaId, setUsoIaId] = useState<string | null>(null);
   const [lembrete, setLembrete] = useState<CartaoLembreteDados | null>(null);
   const [digitando, setDigitando] = useState(false);
   const [texto, setTexto] = useState("");
@@ -302,6 +305,7 @@ export function TelaFalar({
         return;
       }
       setCartao(json.cartao as CartaoVoz);
+      setUsoIaId(typeof json.usoIaId === "string" ? json.usoIaId : null);
       setModo("cartao");
     } catch {
       setErro("Falha de conexão. Tente de novo.");
@@ -317,7 +321,8 @@ export function TelaFalar({
       const res = await fetch("/api/voz/recalcular", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ intent: novo }),
+        // usoIaId marca que o usuário corrigiu o cartão da IA (métrica do admin).
+        body: JSON.stringify({ intent: novo, usoIaId }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -473,6 +478,7 @@ export function TelaFalar({
 
   function recomecar() {
     setCartao(null);
+    setUsoIaId(null);
     setLembrete(null);
     setTexto("");
     setErro(null);

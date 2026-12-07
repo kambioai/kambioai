@@ -1004,6 +1004,7 @@ export type Database = {
           custo: number
           empresa_id: string
           id: string
+          segundos_audio: number
           tokens_entrada: number
           tokens_saida: number
         }
@@ -1013,6 +1014,7 @@ export type Database = {
           custo?: number
           empresa_id: string
           id?: string
+          segundos_audio?: number
           tokens_entrada?: number
           tokens_saida?: number
         }
@@ -1022,6 +1024,7 @@ export type Database = {
           custo?: number
           empresa_id?: string
           id?: string
+          segundos_audio?: number
           tokens_entrada?: number
           tokens_saida?: number
         }

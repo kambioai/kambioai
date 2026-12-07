@@ -115,6 +115,9 @@ export const JSON_SCHEMA = {
 export interface UsoIa {
   tokensEntrada: number;
   tokensSaida: number;
+  /** Duração do áudio transcrito (segundos). 0 quando é texto digitado. Usado
+   * no custo do Whisper (PLAN-6 Fase 1). */
+  segundosAudio: number;
 }
 
 export type ResultadoIa =
@@ -129,11 +132,18 @@ function chave(): string {
   return k;
 }
 
-/** Transcreve áudio (base64) via Whisper no Groq. Retorna o texto falado. */
+/** Transcrição do Whisper: o texto falado + a duração do áudio (segundos). */
+interface Transcricao {
+  texto: string;
+  segundos: number;
+}
+
+/** Transcreve áudio (base64) via Whisper no Groq. `verbose_json` traz também a
+ * duração do áudio (`duration`), usada no custo do Whisper (PLAN-6 Fase 1). */
 async function transcrever(
   audioBase64: string,
   mimeType: string,
-): Promise<string> {
+): Promise<Transcricao> {
   const buf = Buffer.from(audioBase64, "base64");
   const ext = mimeType.includes("wav")
     ? "wav"
@@ -146,7 +156,7 @@ async function transcrever(
   form.append("file", new Blob([buf], { type: mimeType || "audio/wav" }), `fala.${ext}`);
   form.append("model", MODELO_STT);
   form.append("language", "pt");
-  form.append("response_format", "json");
+  form.append("response_format", "verbose_json");
   form.append("temperature", "0");
 
   const res = await fetch(`${BASE}/audio/transcriptions`, {
@@ -159,15 +169,18 @@ async function transcrever(
     const t = await res.text().catch(() => "");
     throw new Error(`Whisper ${res.status}: ${t.slice(0, 200)}`);
   }
-  const j = (await res.json()) as { text?: string };
-  return (j.text ?? "").trim();
+  const j = (await res.json()) as { text?: string; duration?: number };
+  return {
+    texto: (j.text ?? "").trim(),
+    segundos: Math.max(0, Math.round(j.duration ?? 0)),
+  };
 }
 
 /** Transcreve com 1 tentativa extra em caso de exceção (rede/timeout). */
 async function transcreverComRetry(
   audioBase64: string,
   mimeType: string,
-): Promise<string> {
+): Promise<Transcricao> {
   try {
     return await transcrever(audioBase64, mimeType);
   } catch {
@@ -237,6 +250,8 @@ async function interpretarTextoLLM(
     uso: {
       tokensEntrada: j.usage?.prompt_tokens ?? 0,
       tokensSaida: j.usage?.completion_tokens ?? 0,
+      // Texto digitado não tem áudio; na voz, `interpretarAudio` preenche depois.
+      segundosAudio: 0,
     },
   };
 }
@@ -266,9 +281,9 @@ export async function interpretarAudio(params: {
   mimeType: string;
   prompt: string;
 }): Promise<ResultadoIa> {
-  let texto: string;
+  let tr: Transcricao;
   try {
-    texto = await transcreverComRetry(params.audioBase64, params.mimeType);
+    tr = await transcreverComRetry(params.audioBase64, params.mimeType);
   } catch (e) {
     console.error("[ia] transcrição falhou:", e);
     return {
@@ -277,14 +292,17 @@ export async function interpretarAudio(params: {
       mostrarAoUsuario: true,
     };
   }
-  if (texto.replace(/[^\p{L}\p{N}]/gu, "").length < 2) {
+  if (tr.texto.replace(/[^\p{L}\p{N}]/gu, "").length < 2) {
     return {
       ok: false,
       erro: "Não ouvi nada. Fale de novo.",
       mostrarAoUsuario: true,
     };
   }
-  return interpretarComRetry(texto, params.prompt);
+  const r = await interpretarComRetry(tr.texto, params.prompt);
+  // Anexa a duração do áudio ao uso (o custo do Whisper sai disso — PLAN-6 F1).
+  if (r.ok) r.uso.segundosAudio = tr.segundos;
+  return r;
 }
 
 /** Interpreta um texto digitado + prompt de contexto (pula a transcrição). */
