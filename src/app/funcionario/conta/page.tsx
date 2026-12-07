@@ -1,6 +1,7 @@
 import { ClipboardList } from "lucide-react";
 
 import { BotaoSair } from "@/components/auth/botao-sair";
+import { Suporte } from "@/components/conta/suporte";
 import { BotaoApp } from "@/components/pwa/botao-app";
 import { AtivarPush } from "@/components/push/ativar-push";
 import { Button } from "@/components/ui/button";
@@ -87,6 +88,8 @@ export default async function ContaFuncionario() {
           </ul>
         )}
       </div>
+
+      <Suporte />
 
       <BotaoSair className="w-full" />
     </section>
