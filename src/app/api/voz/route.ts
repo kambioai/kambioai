@@ -68,17 +68,23 @@ export async function POST(req: Request) {
     );
   }
 
-  // registra o uso da IA (servidor; uso_ia não é acessível pelo app)
+  // Registra o uso da IA (servidor; uso_ia não é acessível pelo app). Guardamos
+  // os INSUMOS (tokens + segundos de áudio) — o custo do mês é calculado no
+  // admin a partir deles (cada chamada custa fração de centavo). O `usoIaId`
+  // volta pro cliente pra marcar `corrigido=true` se o cartão for editado. — F1.
+  let usoIaId: string | null = null;
   try {
-    await criarClienteServico()
+    const { data } = await criarClienteServico()
       .from("uso_ia")
       .insert({
         empresa_id: ctx.empresaId,
         tokens_entrada: r.uso.tokensEntrada,
         tokens_saida: r.uso.tokensSaida,
-        custo: 0,
-        corrigido: false,
-      });
+        segundos_audio: r.uso.segundosAudio,
+      })
+      .select("id")
+      .single();
+    usoIaId = data?.id ?? null;
   } catch {
     // não bloqueia o fluxo se o log falhar
   }
@@ -94,5 +100,5 @@ export async function POST(req: Request) {
 
   const intent = intentDaResposta(r.dados);
   const { cartao } = processar(ctx, intent);
-  return NextResponse.json({ tipo: "os", cartao });
+  return NextResponse.json({ tipo: "os", cartao, usoIaId });
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { criarClienteServico } from "@/lib/supabase/service";
 import { carregarContexto, intentSchema, processar } from "@/server/voz-core";
 
 // POST /api/voz/recalcular — recebe um intent EDITADO (do modal "Corrigir") e
@@ -15,6 +16,22 @@ export async function POST(req: Request) {
   const parsed = intentSchema.safeParse(corpo?.intent);
   if (!parsed.success) {
     return NextResponse.json({ erro: "Dados inválidos." }, { status: 400 });
+  }
+
+  // O usuário aplicou uma correção no cartão da IA → marca `corrigido=true` na
+  // linha de uso (métrica do admin — PLAN-6 F1). Escopado pela empresa do
+  // usuário; best-effort (não quebra o recálculo se falhar).
+  const usoIaId = corpo?.usoIaId;
+  if (typeof usoIaId === "string" && /^[0-9a-fA-F-]{36}$/.test(usoIaId)) {
+    try {
+      await criarClienteServico()
+        .from("uso_ia")
+        .update({ corrigido: true })
+        .eq("id", usoIaId)
+        .eq("empresa_id", ctx.empresaId);
+    } catch {
+      // ignora: a métrica de correção é best-effort
+    }
   }
 
   const { cartao } = processar(ctx, parsed.data);

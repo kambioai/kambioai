@@ -7,6 +7,7 @@ import "server-only";
 // suporte (outra rota, registrada).
 
 import { mrrEmpresaCentavos, taxaCorrecao } from "@/lib/admin/metricas";
+import { custoCentavos } from "@/lib/ia/custo";
 import type { Plano } from "@/lib/stripe/planos";
 import { PRECOS } from "@/lib/stripe/planos";
 import { criarClienteServico } from "@/lib/supabase/service";
@@ -75,7 +76,7 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
         .eq("ativo", true),
       svc
         .from("uso_ia")
-        .select("empresa_id, custo, corrigido")
+        .select("empresa_id, tokens_entrada, tokens_saida, segundos_audio, corrigido")
         .gte("criado_em", inicioMes),
       svc.from("ordens_servico").select("empresa_id, criado_em"),
     ]);
@@ -85,17 +86,29 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
     funcPorEmpresa.set(m.empresa_id, (funcPorEmpresa.get(m.empresa_id) ?? 0) + 1);
   }
 
+  // Custo da IA (PLAN-6 F1): some os INSUMOS do mês e calcula o custo UMA vez no
+  // fim (cada chamada custa fração de centavo — ver src/lib/ia/custo.ts).
   const iaPorEmpresa = new Map<
     string,
-    { custo: number; total: number; corrigidas: number }
+    {
+      tokensEntrada: number;
+      tokensSaida: number;
+      segundos: number;
+      total: number;
+      corrigidas: number;
+    }
   >();
   for (const u of uso ?? []) {
     const a = iaPorEmpresa.get(u.empresa_id) ?? {
-      custo: 0,
+      tokensEntrada: 0,
+      tokensSaida: 0,
+      segundos: 0,
       total: 0,
       corrigidas: 0,
     };
-    a.custo += u.custo;
+    a.tokensEntrada += u.tokens_entrada;
+    a.tokensSaida += u.tokens_saida;
+    a.segundos += u.segundos_audio;
     a.total += 1;
     if (u.corrigido) a.corrigidas += 1;
     iaPorEmpresa.set(u.empresa_id, a);
@@ -122,7 +135,13 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
       status,
       funcionarios,
       mrrCentavos: mrrEmpresaCentavos(planoChave, status, funcionarios),
-      custoIaMesCentavos: ia?.custo ?? 0,
+      custoIaMesCentavos: ia
+        ? custoCentavos({
+            tokensEntrada: ia.tokensEntrada,
+            tokensSaida: ia.tokensSaida,
+            segundosAudio: ia.segundos,
+          })
+        : 0,
       taxaCorrecao: taxaCorrecao(ia?.corrigidas ?? 0, ia?.total ?? 0),
       desdeDias: diasDesde(e.criado_em),
       ultimoAcessoDias: ultima
