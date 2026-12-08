@@ -117,6 +117,10 @@ export async function criarAssinatura(opcoes?: {
     mode: "subscription",
     customer: customerId,
     line_items: itens,
+    // Mostra o campo "Código promocional" no checkout — o cliente digita o
+    // cupom que o admin criou (PLAN-6 Fase 7). Aceita qualquer promotion code
+    // ativo do Stripe; o desconto é aplicado conforme a duração do cupom.
+    allow_promotion_codes: true,
     // O `session_id` permite confirmar o pagamento no retorno (o webhook pode
     // chegar depois do redirect).
     success_url: `${url}${retorno}?assinatura=ok&session_id={CHECKOUT_SESSION_ID}`,

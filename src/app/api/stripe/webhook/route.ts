@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 
 import { obterStripe } from "@/lib/stripe/cliente";
+import { promosUsadosNaSessao } from "@/lib/stripe/cupons";
 import { planoDaAssinatura } from "@/lib/stripe/planos";
 import { criarClienteServico } from "@/lib/supabase/service";
 import type { Database } from "@/types/supabase";
@@ -61,6 +62,13 @@ export async function POST(req: Request) {
   switch (evento.type) {
     case "checkout.session.completed": {
       const s = evento.data.object as Stripe.Checkout.Session;
+
+      // Cupom usado? Incrementa `usos` do cupom (PLAN-6 Fase 7). Independe da
+      // empresa/assinatura — só conta o uso real do promotion code.
+      for (const promoId of promosUsadosNaSessao(s)) {
+        await service.rpc("incrementar_uso_cupom", { p_promo: promoId });
+      }
+
       const empresaId = await acharEmpresaId(
         service,
         typeof s.customer === "string" ? s.customer : s.customer?.id,

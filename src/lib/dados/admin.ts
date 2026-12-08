@@ -8,6 +8,7 @@ import "server-only";
 
 import { assentosPagos, mrrEmpresaCentavos, taxaCorrecao } from "@/lib/admin/metricas";
 import { custoCentavos } from "@/lib/ia/custo";
+import { rotuloDesconto, type DuracaoCupom } from "@/lib/stripe/cupons";
 import type { Plano } from "@/lib/stripe/planos";
 import { PRECOS } from "@/lib/stripe/planos";
 import { criarClienteServico } from "@/lib/supabase/service";
@@ -348,12 +349,21 @@ export async function lerPlanosAdmin(): Promise<PlanosAdmin> {
 
   const { data: cuponsRaw } = await svc
     .from("cupons")
-    .select("codigo, descricao, usos, validade, ativo")
+    .select(
+      "id, codigo, descricao, percentual, valor_centavos, meses, duracao, usos, validade, ativo",
+    )
     .eq("ativo", true)
     .order("criado_em", { ascending: false });
   const cupons: Cupom[] = (cuponsRaw ?? []).map((c) => ({
+    id: c.id,
     codigo: c.codigo,
     descricao: c.descricao,
+    desconto: rotuloDesconto({
+      percentual: c.percentual,
+      valorCentavos: c.valor_centavos,
+      duracao: (c.duracao ?? "once") as DuracaoCupom,
+      meses: c.meses,
+    }),
     usos: c.usos,
     validade: c.validade
       ? new Date(c.validade).toLocaleDateString("pt-BR")

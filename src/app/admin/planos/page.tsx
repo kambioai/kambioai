@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { GerenciarCupons } from "@/components/admin/gerenciar-cupons";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { lerPlanosAdmin } from "@/lib/dados/admin";
@@ -34,57 +34,23 @@ export default async function PlanosAdmin() {
         ))}
       </div>
 
-      <Cartao className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <CartaoTitulo>Preço de fundador</CartaoTitulo>
-          <p>
-            <ValorReais
-              centavos={precoFundadorCentavos}
-              tamanho="titulo"
-              className="text-texto"
-            />
-            <span className="text-corpo text-texto-secundario">/mês</span>
-          </p>
-          <p className="mt-1 text-legenda text-texto-secundario">
-            Preço especial das primeiras oficinas do piloto.
-          </p>
-        </div>
-        <Button variant="secundario" className="shrink-0">
-          Editar preços
-        </Button>
+      <Cartao>
+        <CartaoTitulo>Preço de fundador</CartaoTitulo>
+        <p>
+          <ValorReais
+            centavos={precoFundadorCentavos}
+            tamanho="titulo"
+            className="text-texto"
+          />
+          <span className="text-corpo text-texto-secundario">/mês</span>
+        </p>
+        <p className="mt-1 text-legenda text-texto-secundario">
+          Referência do preço especial das primeiras oficinas. Para dar esse
+          desconto hoje, crie um cupom abaixo (ex.: 1º mês com desconto).
+        </p>
       </Cartao>
 
-      <div>
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="font-grotesk text-corpo font-bold text-principal">
-            Cupons
-          </h2>
-          <Button variant="secundario" size="sm">
-            Novo cupom
-          </Button>
-        </div>
-        <ul className="space-y-2">
-          {cupons.map((c) => (
-            <li
-              key={c.codigo}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-linha bg-superficie p-4"
-            >
-              <div>
-                <p className="font-grotesk font-bold text-principal">
-                  {c.codigo}
-                </p>
-                <p className="text-legenda text-texto-secundario">
-                  {c.descricao}
-                </p>
-              </div>
-              <div className="text-right text-legenda text-texto-secundario">
-                <p>{c.usos} usos</p>
-                <p>Validade: {c.validade}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
+      <GerenciarCupons cupons={cupons} />
     </section>
   );
 }
