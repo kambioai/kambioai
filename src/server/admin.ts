@@ -69,7 +69,8 @@ const suporteSchema = z.object({
 });
 
 /** Registra a entrada em modo suporte. A leitura em si é feita na página de
- * suporte (service role, só leitura). Cada entrada vira uma linha na auditoria. */
+ * suporte (service role, só leitura). Cada entrada vira uma linha em
+ * `suporte_acessos` (log de acesso de suporte para a LGPD), não na `auditoria`. */
 export async function registrarModoSuporte(entrada: {
   empresaId: string;
   motivo: string;

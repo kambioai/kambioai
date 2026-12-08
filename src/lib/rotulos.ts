@@ -61,6 +61,22 @@ export const rotuloSegmento: Record<Segmento, string> = {
   outro: "Outro",
 };
 
+/**
+ * Rótulo do segmento com fallback para o texto livre do "Outro" (PLAN-6 Fase 4).
+ * Quando o segmento é "outro" e a oficina digitou um nome próprio, mostra esse
+ * texto em vez do genérico "Outro".
+ */
+export function rotuloSegmentoCom(
+  segmento: Segmento,
+  segmentoLivre?: string | null,
+): string {
+  if (segmento === "outro") {
+    const livre = segmentoLivre?.trim();
+    if (livre) return livre;
+  }
+  return rotuloSegmento[segmento];
+}
+
 export type StatusAssinatura =
   | "ativa"
   | "teste"

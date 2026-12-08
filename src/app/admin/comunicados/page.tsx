@@ -41,7 +41,7 @@ export default async function ComunicadosAdmin() {
                   <p className="text-legenda text-texto-secundario">
                     Para: {c.publico}
                     {c.status === "enviado"
-                      ? ` · ${c.alcance} oficinas · enviado ${diasLabel(c.diasAtras)}`
+                      ? ` · ${c.alcance} ${c.alcance === 1 ? "aparelho avisado" : "aparelhos avisados"} · enviado ${diasLabel(c.diasAtras)}`
                       : ""}
                   </p>
                 </div>

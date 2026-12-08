@@ -67,7 +67,9 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
     await Promise.all([
       svc
         .from("empresas")
-        .select("id, nome, segmento, cidade, plano, status_assinatura, criado_em")
+        .select(
+          "id, nome, segmento, segmento_livre, cidade, plano, status_assinatura, inadimplente_desde, criado_em",
+        )
         .order("criado_em"),
       svc
         .from("membros")
@@ -136,6 +138,7 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
       id: e.id,
       nome: e.nome,
       segmento: (e.segmento ?? "oficina_moto") as Segmento,
+      segmentoLivre: e.segmento_livre ?? null,
       cidade: e.cidade ?? "",
       plano: planoChave === "pro" ? "PRO" : "Básico",
       status,
@@ -154,6 +157,7 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
       ultimoAcessoDias: ultima
         ? diasDesde(new Date(ultima).toISOString())
         : diasDesde(e.criado_em),
+      inadimplenteDesde: e.inadimplente_desde ?? null,
       criadoEmISO: e.criado_em,
       planoChave,
     };
