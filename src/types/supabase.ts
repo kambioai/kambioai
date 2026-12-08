@@ -388,10 +388,14 @@ export type Database = {
           codigo: string
           criado_em: string
           descricao: string
+          duracao: string
           id: string
           meses: number | null
           percentual: number | null
+          stripe_coupon_id: string | null
+          stripe_promo_id: string | null
           usos: number
+          valor_centavos: number | null
           validade: string | null
         }
         Insert: {
@@ -399,10 +403,14 @@ export type Database = {
           codigo: string
           criado_em?: string
           descricao: string
+          duracao?: string
           id?: string
           meses?: number | null
           percentual?: number | null
+          stripe_coupon_id?: string | null
+          stripe_promo_id?: string | null
           usos?: number
+          valor_centavos?: number | null
           validade?: string | null
         }
         Update: {
@@ -410,10 +418,14 @@ export type Database = {
           codigo?: string
           criado_em?: string
           descricao?: string
+          duracao?: string
           id?: string
           meses?: number | null
           percentual?: number | null
+          stripe_coupon_id?: string | null
+          stripe_promo_id?: string | null
           usos?: number
+          valor_centavos?: number | null
           validade?: string | null
         }
         Relationships: []
@@ -1453,6 +1465,10 @@ export type Database = {
           custo_depois: number | null
           depois_do_servico: boolean
         }[]
+      }
+      incrementar_uso_cupom: {
+        Args: { p_promo: string }
+        Returns: undefined
       }
     }
     Enums: {

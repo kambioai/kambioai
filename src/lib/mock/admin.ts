@@ -273,22 +273,28 @@ export const comunicadosMock: Comunicado[] = [
 ];
 
 export interface Cupom {
+  id: string;
   codigo: string;
   descricao: string;
+  desconto: string;
   usos: number;
   validade: string;
 }
 
 export const cuponsMock: Cupom[] = [
   {
+    id: "cupom-mock-1",
     codigo: "FUNDADOR50",
     descricao: "50% nos 3 primeiros meses",
+    desconto: "50% por 3 meses",
     usos: 8,
     validade: "31/12/2026",
   },
   {
+    id: "cupom-mock-2",
     codigo: "INDICACAO",
     descricao: "1 mês grátis por indicação",
+    desconto: "100% no 1º mês",
     usos: 3,
     validade: "Sem validade",
   },
