@@ -8,7 +8,7 @@ import { SeloStatus } from "@/components/admin/selo-status";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import type { EmpresaAdmin } from "@/lib/mock/admin";
-import { rotuloSegmento } from "@/lib/rotulos";
+import { rotuloSegmentoCom } from "@/lib/rotulos";
 
 /** Lista de empresas do admin, com busca por nome/cidade. Cada linha → ficha. */
 export function ListaEmpresas({ empresas }: { empresas: EmpresaAdmin[] }) {
@@ -53,7 +53,7 @@ export function ListaEmpresas({ empresas }: { empresas: EmpresaAdmin[] }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-texto">{e.nome}</p>
                   <p className="text-legenda text-texto-secundario">
-                    {rotuloSegmento[e.segmento]} · {e.cidade} · Kambio {e.plano}
+                    {rotuloSegmentoCom(e.segmento, e.segmentoLivre)} · {e.cidade} · Kambio {e.plano}
                   </p>
                 </div>
                 <div className="hidden text-right sm:block">

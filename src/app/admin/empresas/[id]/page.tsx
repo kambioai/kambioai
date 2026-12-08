@@ -9,7 +9,14 @@ import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { buscarEmpresaAdmin } from "@/lib/dados/admin";
 import type { EmpresaAdmin } from "@/lib/mock/admin";
-import { rotuloSegmento } from "@/lib/rotulos";
+import { rotuloSegmentoCom } from "@/lib/rotulos";
+import {
+  DIAS_BLOQUEIO,
+  DIAS_SO_LEITURA,
+  diasDeInadimplencia,
+  nivelAcesso,
+  type NivelAcesso,
+} from "@/lib/stripe/acesso";
 
 function diasLabel(dias: number): string {
   if (dias === 0) return "hoje";
@@ -23,6 +30,12 @@ function rotuloEquipe({ funcionarios, gerentes }: EmpresaAdmin): string {
   const g = `${gerentes} ${gerentes === 1 ? "gerente" : "gerentes"}`;
   return `${f} · ${g}`;
 }
+
+const NIVEL_ACESSO_ROTULO: Record<NivelAcesso, string> = {
+  completo: "acesso completo",
+  leitura: "em modo leitura",
+  bloqueado: "acesso bloqueado",
+};
 
 export default async function FichaEmpresa({
   params,
@@ -56,7 +69,8 @@ export default async function FichaEmpresa({
                 {empresa.nome}
               </h1>
               <p className="text-corpo text-texto-secundario">
-                {rotuloSegmento[empresa.segmento]} · {empresa.cidade}
+                {rotuloSegmentoCom(empresa.segmento, empresa.segmentoLivre)} ·{" "}
+                {empresa.cidade}
               </p>
             </div>
             <SeloStatus status={empresa.status} />
@@ -73,14 +87,43 @@ export default async function FichaEmpresa({
               <Dado rotulo="Cliente desde">
                 {diasLabel(empresa.desdeDias)}
               </Dado>
-              <Dado rotulo="Último acesso">
+              <Dado rotulo="Última OS registrada">
                 {diasLabel(empresa.ultimoAcessoDias)}
               </Dado>
               <Dado rotulo="Custo de IA / mês">
                 <ValorReais centavos={empresa.custoIaMesCentavos} />
               </Dado>
             </dl>
+            <p className="mt-3 text-legenda text-texto-secundario">
+              &quot;Última OS registrada&quot; é a última atividade da oficina —
+              usamos como sinal de uso (não é hora de login).
+            </p>
           </Cartao>
+
+          {empresa.status === "inadimplente" ? (
+            <Cartao>
+              <CartaoTitulo>Cobrança</CartaoTitulo>
+              {(() => {
+                const dias = diasDeInadimplencia(empresa.inadimplenteDesde);
+                const nivel = nivelAcesso(
+                  empresa.status,
+                  empresa.inadimplenteDesde,
+                );
+                return (
+                  <>
+                    <p className="mt-1 text-corpo text-texto">
+                      Inadimplente {diasLabel(dias)} ·{" "}
+                      <strong>{NIVEL_ACESSO_ROTULO[nivel]}</strong>
+                    </p>
+                    <p className="text-legenda text-texto-secundario">
+                      Régua: completo → só leitura em {DIAS_SO_LEITURA} dias →
+                      bloqueio em {DIAS_BLOQUEIO} dias de atraso.
+                    </p>
+                  </>
+                );
+              })()}
+            </Cartao>
+          ) : null}
 
           <Cartao>
             <CartaoTitulo>Monitor da IA</CartaoTitulo>

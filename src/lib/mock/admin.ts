@@ -9,6 +9,8 @@ export interface EmpresaAdmin {
   id: string;
   nome: string;
   segmento: Segmento;
+  /** Texto livre do segmento quando `segmento = 'outro'` (senão null). */
+  segmentoLivre: string | null;
   cidade: string;
   plano: "Básico" | "PRO";
   status: StatusAssinatura;
@@ -22,12 +24,17 @@ export interface EmpresaAdmin {
   /** Fração das OS em que o patrão corrigiu o cartão da IA (0..1). */
   taxaCorrecao: number;
   desdeDias: number;
+  /** Dias desde a última OS registrada (proxy de atividade, NÃO login). */
   ultimoAcessoDias: number;
+  /** Desde quando a assinatura está inadimplente (ISO) — null se não está. */
+  inadimplenteDesde: string | null;
 }
 
 export const empresasAdminMock: EmpresaAdmin[] = [
   {
     id: "emp-1",
+    segmentoLivre: null,
+    inadimplenteDesde: null,
     nome: "Oficina do Zé Motos",
     segmento: "oficina_moto",
     cidade: "Goiânia",
@@ -43,6 +50,8 @@ export const empresasAdminMock: EmpresaAdmin[] = [
   },
   {
     id: "emp-2",
+    segmentoLivre: null,
+    inadimplenteDesde: null,
     nome: "Mecânica Central",
     segmento: "mecanica",
     cidade: "Aparecida de Goiânia",
@@ -58,6 +67,8 @@ export const empresasAdminMock: EmpresaAdmin[] = [
   },
   {
     id: "emp-3",
+    segmentoLivre: null,
+    inadimplenteDesde: null,
     nome: "Funilaria Silva",
     segmento: "funilaria",
     cidade: "Trindade",
@@ -73,6 +84,8 @@ export const empresasAdminMock: EmpresaAdmin[] = [
   },
   {
     id: "emp-4",
+    segmentoLivre: null,
+    inadimplenteDesde: null,
     nome: "Moto Peças & Serviços",
     segmento: "oficina_moto",
     cidade: "Senador Canedo",
@@ -88,6 +101,8 @@ export const empresasAdminMock: EmpresaAdmin[] = [
   },
   {
     id: "emp-5",
+    segmentoLivre: null,
+    inadimplenteDesde: "2026-11-20T00:00:00-03:00",
     nome: "Estética Brilho",
     segmento: "estetica",
     cidade: "Goiânia",
@@ -103,6 +118,8 @@ export const empresasAdminMock: EmpresaAdmin[] = [
   },
   {
     id: "emp-6",
+    segmentoLivre: null,
+    inadimplenteDesde: null,
     nome: "Troca Rápida Óleo",
     segmento: "troca_oleo",
     cidade: "Goiânia",
@@ -118,6 +135,8 @@ export const empresasAdminMock: EmpresaAdmin[] = [
   },
   {
     id: "emp-7",
+    segmentoLivre: null,
+    inadimplenteDesde: null,
     nome: "Borracharia do João",
     segmento: "borracharia",
     cidade: "Hidrolândia",
