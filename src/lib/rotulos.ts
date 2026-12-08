@@ -47,6 +47,21 @@ export function rotuloFormaCompleta(
   return rotuloPagamento[forma];
 }
 
+/** Lista canônica dos segmentos, na ordem de exibição (fonte única). */
+export const SEGMENTOS: Segmento[] = [
+  "oficina_moto",
+  "mecanica",
+  "funilaria",
+  "estetica",
+  "troca_oleo",
+  "borracharia",
+  "auto_center",
+  "autoeletrica",
+  "mecanica_diesel",
+  "ar_condicionado",
+  "outro",
+];
+
 export const rotuloSegmento: Record<Segmento, string> = {
   oficina_moto: "Oficina de moto",
   mecanica: "Mecânica",

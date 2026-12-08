@@ -20,6 +20,7 @@ import type {
   PlanoAdmin,
   PontoMrr,
 } from "@/lib/mock/admin";
+import { SEGMENTOS, rotuloSegmento } from "@/lib/rotulos";
 import type { StatusAssinatura } from "@/lib/rotulos";
 import type { Segmento } from "@/types";
 
@@ -404,5 +405,9 @@ export function rotuloPublico(publico: string): string {
   if (publico === "todas") return "Todas as oficinas";
   if (publico === "basico") return "Plano Básico";
   if (publico === "pro") return "Plano PRO";
-  return `Segmento: ${publico}`;
+  // Segmento: mostra o nome amigável quando conhecido (senão o valor cru).
+  const seg = (SEGMENTOS as readonly string[]).includes(publico)
+    ? rotuloSegmento[publico as Segmento]
+    : publico;
+  return `Segmento: ${seg}`;
 }
