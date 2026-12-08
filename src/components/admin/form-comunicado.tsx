@@ -4,14 +4,19 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 
+import type { PublicoComunicado } from "@/lib/admin/comunicado";
 import { Button } from "@/components/ui/button";
 import { Cartao } from "@/components/ui/cartao";
 import { criarEnviarComunicado } from "@/server/admin";
 
-type Publico = "todas" | "basico" | "pro";
+type Publico = PublicoComunicado;
 
 /** Cria e envia um comunicado às oficinas (push ao patrão). */
-export function FormComunicado() {
+export function FormComunicado({
+  segmentos,
+}: {
+  segmentos: { valor: string; rotulo: string }[];
+}) {
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
   const [titulo, setTitulo] = useState("");
@@ -104,6 +109,13 @@ export function FormComunicado() {
           <option value="todas">Todas as oficinas</option>
           <option value="basico">Plano Básico</option>
           <option value="pro">Plano PRO</option>
+          <optgroup label="Por segmento">
+            {segmentos.map((s) => (
+              <option key={s.valor} value={s.valor}>
+                {s.rotulo}
+              </option>
+            ))}
+          </optgroup>
         </select>
       </div>
       <div className="flex gap-2">

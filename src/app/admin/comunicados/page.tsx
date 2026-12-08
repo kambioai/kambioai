@@ -4,6 +4,7 @@ import { FormComunicado } from "@/components/admin/form-comunicado";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { cn } from "@/lib/utils";
 import { listarComunicados } from "@/lib/dados/admin";
+import { SEGMENTOS, rotuloSegmento } from "@/lib/rotulos";
 
 function diasLabel(dias: number): string {
   if (dias === 0) return "hoje";
@@ -13,6 +14,7 @@ function diasLabel(dias: number): string {
 
 export default async function ComunicadosAdmin() {
   const comunicados = await listarComunicados();
+  const segmentos = SEGMENTOS.map((s) => ({ valor: s, rotulo: rotuloSegmento[s] }));
 
   return (
     <section className="space-y-5">
@@ -20,7 +22,7 @@ export default async function ComunicadosAdmin() {
         Comunicados
       </h1>
 
-      <FormComunicado />
+      <FormComunicado segmentos={segmentos} />
 
       {comunicados.length === 0 ? (
         <EstadoVazio

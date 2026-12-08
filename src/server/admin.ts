@@ -3,6 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import {
+  empresaNoPublico,
+  publicoValido,
+  type PublicoComunicado,
+} from "@/lib/admin/comunicado";
 import { adminAtual } from "@/lib/permissoes";
 import { enviarPushPatrao } from "@/lib/push/servidor";
 import { criarClienteServico } from "@/lib/supabase/service";
@@ -96,14 +101,15 @@ export async function registrarModoSuporte(entrada: {
 const comunicadoSchema = z.object({
   titulo: z.string().min(3).max(120),
   corpo: z.string().min(3).max(500),
-  publico: z.enum(["todas", "basico", "pro"]),
+  // "todas", um plano (basico/pro) ou um segmento (PLAN-6 Fase 5).
+  publico: z.string().refine(publicoValido, "Público inválido."),
 });
 
 /** Cria e ENVIA um comunicado: push para os patrões das empresas-alvo. */
 export async function criarEnviarComunicado(entrada: {
   titulo: string;
   corpo: string;
-  publico: "todas" | "basico" | "pro";
+  publico: PublicoComunicado;
 }): Promise<{ ok: true; alcance: number } | { ok: false; erro: string }> {
   const adm = await exigirAdmin();
   if (!adm) return { ok: false, erro: "Só o admin pode fazer isso." };
@@ -113,17 +119,18 @@ export async function criarEnviarComunicado(entrada: {
 
   const svc = criarClienteServico();
 
-  // Empresas-alvo (com acesso — não manda pra bloqueada/cancelada).
-  let q = svc
+  // Empresas-alvo (com acesso — não manda pra bloqueada/cancelada). Filtra por
+  // plano/segmento com o helper PURO empresaNoPublico (mesma regra da RLS 0018).
+  const { data: todas } = await svc
     .from("empresas")
-    .select("id, plano")
+    .select("id, plano, segmento")
     .not("status_assinatura", "in", "(bloqueada,cancelada)");
-  if (publico === "basico") q = q.eq("plano", "basico");
-  if (publico === "pro") q = q.eq("plano", "pro");
-  const { data: empresas } = await q;
+  const empresas = (todas ?? []).filter((e) =>
+    empresaNoPublico(publico, { plano: e.plano ?? "", segmento: e.segmento ?? "" }),
+  );
 
   let alcance = 0;
-  for (const e of empresas ?? []) {
+  for (const e of empresas) {
     alcance += await enviarPushPatrao(svc, e.id, {
       titulo,
       corpo,
