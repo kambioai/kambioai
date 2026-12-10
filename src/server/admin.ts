@@ -28,46 +28,9 @@ async function exigirAdmin(): Promise<{ id: string } | null> {
   return adminAtual();
 }
 
-// ----- Status da empresa (régua/ações da ficha) -----
-async function definirStatus(
-  empresaId: string,
-  status: "ativa" | "bloqueada",
-): Promise<Resultado> {
-  const adm = await exigirAdmin();
-  if (!adm) return { ok: false, erro: "Só o admin pode fazer isso." };
-  if (!z.string().uuid().safeParse(empresaId).success) {
-    return { ok: false, erro: "Empresa inválida." };
-  }
-
-  const svc = criarClienteServico();
-  const patch: {
-    status_assinatura: "ativa" | "bloqueada";
-    inadimplente_desde?: null;
-  } = {
-    status_assinatura: status,
-  };
-  // Reativar/estender limpa a marca de inadimplência (a régua recomeça do zero).
-  if (status !== "bloqueada") patch.inadimplente_desde = null;
-
-  const { error } = await svc
-    .from("empresas")
-    .update(patch)
-    .eq("id", empresaId);
-  if (error) return { ok: false, erro: "Não consegui atualizar a empresa." };
-
-  revalidatePath(`/admin/empresas/${empresaId}`);
-  revalidatePath("/admin/empresas");
-  revalidatePath("/admin/visao-geral");
-  return { ok: true };
-}
-
-export async function bloquearEmpresa(empresaId: string): Promise<Resultado> {
-  return definirStatus(empresaId, "bloqueada");
-}
-
-export async function desbloquearEmpresa(empresaId: string): Promise<Resultado> {
-  return definirStatus(empresaId, "ativa");
-}
+// Bloquear/desbloquear manual saíram na PLAN-7 Fase 5 (a régua de cobrança é
+// automática — ver src/lib/stripe/acesso.ts). A ficha do admin não tem mais
+// "Ações".
 
 // ----- Modo suporte (registrado — LGPD) -----
 const suporteSchema = z.object({

@@ -23,7 +23,8 @@ export interface EmpresaAdmin {
   custoIaMesCentavos: number;
   /** Fração das OS em que o patrão corrigiu o cartão da IA (0..1). */
   taxaCorrecao: number;
-  desdeDias: number;
+  /** Quando a empresa foi criada (ISO) — "Cliente desde" mostra a data. */
+  criadoEmISO: string;
   /** Dias desde a última OS registrada (proxy de atividade, NÃO login). */
   ultimoAcessoDias: number;
   /** Desde quando a assinatura está inadimplente (ISO) — null se não está. */
