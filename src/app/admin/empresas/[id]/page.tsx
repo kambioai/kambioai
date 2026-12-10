@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Building2 } from "lucide-react";
 
-import { AcoesEmpresa } from "@/components/admin/acoes-empresa";
 import { SeloStatus } from "@/components/admin/selo-status";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
@@ -21,6 +20,13 @@ function diasLabel(dias: number): string {
   if (dias === 1) return "há 1 dia";
   return `há ${dias} dias`;
 }
+
+const fmtData = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
 
 /** "X funcionário(s) · Y gerente(s)" — assentos pagos da oficina. */
 function rotuloEquipe({ funcionarios, gerentes }: EmpresaAdmin): string {
@@ -82,7 +88,7 @@ export default async function FichaEmpresa({
               </Dado>
               <Dado rotulo="Equipe">{rotuloEquipe(empresa)}</Dado>
               <Dado rotulo="Cliente desde">
-                {diasLabel(empresa.desdeDias)}
+                {fmtData.format(new Date(empresa.criadoEmISO))}
               </Dado>
               <Dado rotulo="Última OS registrada">
                 {diasLabel(empresa.ultimoAcessoDias)}
@@ -135,8 +141,6 @@ export default async function FichaEmpresa({
               Quanto menor, mais a IA está acertando as frases dessa oficina.
             </p>
           </Cartao>
-
-          <AcoesEmpresa empresaId={empresa.id} status={empresa.status} />
         </>
       )}
     </section>

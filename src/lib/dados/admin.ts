@@ -53,8 +53,19 @@ function inicioDoMesISO(): string {
 }
 
 interface AgregadoEmpresa extends EmpresaAdmin {
-  criadoEmISO: string;
   planoChave: Plano;
+  /** Tem patrão ativo (conta real, com dono/e-mail). Filtro PLAN-7 Fase 5. */
+  temPatrao: boolean;
+  /** Já passou pelo checkout do Stripe (tem customer). Filtro PLAN-7 Fase 5. */
+  temStripe: boolean;
+}
+
+/**
+ * Empresa "real" para o painel (PLAN-7 Fase 5): tem dono (patrão com e-mail) e
+ * ou assinou no Stripe ou é cortesia. Esconde as órfãs / de teste.
+ */
+function empresaReal(e: AgregadoEmpresa): boolean {
+  return e.temPatrao && (e.temStripe || e.isento);
 }
 
 /**
@@ -70,13 +81,13 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
       svc
         .from("empresas")
         .select(
-          "id, nome, segmento, segmento_livre, cidade, plano, status_assinatura, inadimplente_desde, isento, criado_em",
+          "id, nome, segmento, segmento_livre, cidade, plano, status_assinatura, inadimplente_desde, isento, stripe_customer_id, criado_em",
         )
         .order("criado_em"),
       svc
         .from("membros")
         .select("empresa_id, papel")
-        .in("papel", ["funcionario", "gerente"])
+        .in("papel", ["patrao", "funcionario", "gerente"])
         .eq("ativo", true),
       svc
         .from("uso_ia")
@@ -89,7 +100,14 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
   // papel: o MRR/adicionais usam a soma (igual ao Stripe); a ficha exibe cada um.
   const funcPorEmpresa = new Map<string, number>();
   const gerPorEmpresa = new Map<string, number>();
+  // Empresas que têm um PATRÃO ativo (= conta real, com dono/e-mail). Usado no
+  // filtro de "empresa real" (PLAN-7 Fase 5) — o patrão não entra no assento.
+  const patraoSet = new Set<string>();
   for (const m of membros ?? []) {
+    if (m.papel === "patrao") {
+      patraoSet.add(m.empresa_id);
+      continue;
+    }
     const mapa = m.papel === "gerente" ? gerPorEmpresa : funcPorEmpresa;
     mapa.set(m.empresa_id, (mapa.get(m.empresa_id) ?? 0) + 1);
   }
@@ -155,21 +173,24 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
           })
         : 0,
       taxaCorrecao: taxaCorrecao(ia?.corrigidas ?? 0, ia?.total ?? 0),
-      desdeDias: diasDesde(e.criado_em),
+      criadoEmISO: e.criado_em,
       ultimoAcessoDias: ultima
         ? diasDesde(new Date(ultima).toISOString())
         : diasDesde(e.criado_em),
       inadimplenteDesde: e.inadimplente_desde ?? null,
       isento: e.isento === true,
-      criadoEmISO: e.criado_em,
       planoChave,
+      temPatrao: patraoSet.has(e.id),
+      temStripe: e.stripe_customer_id != null,
     };
   });
 }
 
 // ----- Listagens / ficha -----
 export async function listarEmpresasAdmin(): Promise<EmpresaAdmin[]> {
-  return carregarEmpresas();
+  const empresas = await carregarEmpresas();
+  // Só clientes reais (PLAN-7 Fase 5): esconde órfãs e contas de teste.
+  return empresas.filter(empresaReal);
 }
 
 export async function buscarEmpresaAdmin(
