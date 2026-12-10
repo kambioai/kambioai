@@ -223,41 +223,6 @@ export type Database = {
           },
         ]
       }
-      chamados: {
-        Row: {
-          assunto: string
-          criado_em: string
-          empresa_id: string
-          id: string
-          prioridade: string
-          status: string
-        }
-        Insert: {
-          assunto: string
-          criado_em?: string
-          empresa_id: string
-          id?: string
-          prioridade?: string
-          status?: string
-        }
-        Update: {
-          assunto?: string
-          criado_em?: string
-          empresa_id?: string
-          id?: string
-          prioridade?: string
-          status?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "chamados_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       clientes: {
         Row: {
           atualizado_em: string
@@ -967,38 +932,6 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "push_inscricoes_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      suporte_acessos: {
-        Row: {
-          admin_id: string
-          criado_em: string
-          empresa_id: string
-          id: string
-          motivo: string
-        }
-        Insert: {
-          admin_id: string
-          criado_em?: string
-          empresa_id: string
-          id?: string
-          motivo: string
-        }
-        Update: {
-          admin_id?: string
-          criado_em?: string
-          empresa_id?: string
-          id?: string
-          motivo?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "suporte_acessos_empresa_id_fkey"
             columns: ["empresa_id"]
             isOneToOne: false
             referencedRelation: "empresas"

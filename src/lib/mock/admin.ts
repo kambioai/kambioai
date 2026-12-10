@@ -59,41 +59,7 @@ export interface FraseFalhou {
   diasAtras: number;
 }
 
-export interface Chamado {
-  id: string;
-  empresa: string;
-  assunto: string;
-  status: "aberto" | "respondido" | "fechado";
-  prioridade: "alta" | "normal" | "baixa";
-  diasAtras: number;
-}
-
-export const chamadosMock: Chamado[] = [
-  {
-    id: "ch-1",
-    empresa: "Mecânica Central",
-    assunto: "App travou ao fechar o caixa",
-    status: "aberto",
-    prioridade: "alta",
-    diasAtras: 0,
-  },
-  {
-    id: "ch-2",
-    empresa: "Funilaria Silva",
-    assunto: "Como mudo o preço de um serviço?",
-    status: "respondido",
-    prioridade: "normal",
-    diasAtras: 1,
-  },
-  {
-    id: "ch-3",
-    empresa: "Oficina do Zé Motos",
-    assunto: "Quero adicionar mais um funcionário",
-    status: "fechado",
-    prioridade: "baixa",
-    diasAtras: 3,
-  },
-];
+// Chamado/chamadosMock REMOVIDOS na PLAN-7 Fase 7 (suporte 100% no WhatsApp).
 
 export interface Comunicado {
   id: string;

@@ -132,14 +132,14 @@ export default function Privacidade() {
           </p>
         </Secao>
 
-        <Secao titulo="6. Isolamento entre oficinas e acesso de suporte">
+        <Secao titulo="6. Isolamento entre oficinas e suporte">
           <p>
             Cada oficina só acessa os próprios dados — o isolamento é garantido
             no banco de dados, não só na tela. Dentro da sua oficina, o
             funcionário tem acesso limitado (não vê custo nem lucro). O suporte
-            do Kambio só acessa os dados de uma oficina em modo{" "}
-            <strong>somente leitura</strong>, e cada acesso fica registrado com
-            data, hora e motivo.
+            do Kambio é feito pelo <strong>WhatsApp</strong>, sempre a pedido da
+            própria oficina — a equipe do Kambio não acessa os dados da sua
+            oficina.
           </p>
         </Secao>
 

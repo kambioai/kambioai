@@ -32,35 +32,8 @@ async function exigirAdmin(): Promise<{ id: string } | null> {
 // automática — ver src/lib/stripe/acesso.ts). A ficha do admin não tem mais
 // "Ações".
 
-// ----- Modo suporte (registrado — LGPD) -----
-const suporteSchema = z.object({
-  empresaId: z.string().uuid(),
-  motivo: z.string().min(5, "Diga o motivo do acesso.").max(300),
-});
-
-/** Registra a entrada em modo suporte. A leitura em si é feita na página de
- * suporte (service role, só leitura). Cada entrada vira uma linha em
- * `suporte_acessos` (log de acesso de suporte para a LGPD), não na `auditoria`. */
-export async function registrarModoSuporte(entrada: {
-  empresaId: string;
-  motivo: string;
-}): Promise<Resultado> {
-  const adm = await exigirAdmin();
-  if (!adm) return { ok: false, erro: "Só o admin pode fazer isso." };
-  const parsed = suporteSchema.safeParse(entrada);
-  if (!parsed.success) {
-    return { ok: false, erro: parsed.error.issues[0]?.message ?? "Dados inválidos." };
-  }
-
-  const svc = criarClienteServico();
-  const { error } = await svc.from("suporte_acessos").insert({
-    admin_id: adm.id,
-    empresa_id: parsed.data.empresaId,
-    motivo: parsed.data.motivo.trim(),
-  });
-  if (error) return { ok: false, erro: "Não consegui registrar o acesso." };
-  return { ok: true };
-}
+// Modo suporte REMOVIDO na PLAN-7 Fase 7: o admin não acessa mais os dados da
+// oficina (LGPD). O suporte é 100% pelo WhatsApp (card na Conta — PLAN-6 F3).
 
 // ----- Comunicados -----
 const comunicadoSchema = z.object({
