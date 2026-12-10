@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 const CORES: Record<StatusAssinatura, string> = {
   ativa: "bg-confirmado/10 text-confirmado",
-  teste: "bg-fundo text-principal",
+  pendente: "bg-fundo text-principal",
   inadimplente: "bg-atencao-fundo text-atencao",
   bloqueada: "bg-erro-fundo text-erro",
   cancelada: "bg-fundo text-texto-secundario",

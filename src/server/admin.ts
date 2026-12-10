@@ -31,7 +31,7 @@ async function exigirAdmin(): Promise<{ id: string } | null> {
 // ----- Status da empresa (régua/ações da ficha) -----
 async function definirStatus(
   empresaId: string,
-  status: "ativa" | "teste" | "bloqueada",
+  status: "ativa" | "bloqueada",
 ): Promise<Resultado> {
   const adm = await exigirAdmin();
   if (!adm) return { ok: false, erro: "Só o admin pode fazer isso." };
@@ -41,7 +41,7 @@ async function definirStatus(
 
   const svc = criarClienteServico();
   const patch: {
-    status_assinatura: "ativa" | "teste" | "bloqueada";
+    status_assinatura: "ativa" | "bloqueada";
     inadimplente_desde?: null;
   } = {
     status_assinatura: status,
@@ -67,10 +67,6 @@ export async function bloquearEmpresa(empresaId: string): Promise<Resultado> {
 
 export async function desbloquearEmpresa(empresaId: string): Promise<Resultado> {
   return definirStatus(empresaId, "ativa");
-}
-
-export async function estenderTeste(empresaId: string): Promise<Resultado> {
-  return definirStatus(empresaId, "teste");
 }
 
 // ----- Modo suporte (registrado — LGPD) -----

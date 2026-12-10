@@ -20,7 +20,10 @@ const ASSINATURA_ROTULO: Record<
   { texto: string; classe: string }
 > = {
   ativa: { texto: "Ativa", classe: "bg-confirmado/10 text-confirmado" },
-  teste: { texto: "Em teste", classe: "bg-fundo text-texto-secundario" },
+  pendente: {
+    texto: "Aguardando pagamento",
+    classe: "bg-fundo text-texto-secundario",
+  },
   inadimplente: {
     texto: "Pagamento pendente",
     classe: "bg-atencao-fundo text-atencao",

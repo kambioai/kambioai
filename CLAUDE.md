@@ -171,7 +171,7 @@ Regras gerais:
 8. **Primeira venda**: sistema mostra a frase de exemplo e abre o botão Falar.
 
 Pontos de implementação:
-- **Sem teste grátis (PLAN-2 Fase 4):** o patrão **escolhe e paga o plano (Básico/PRO) no próprio onboarding**, logo depois de criar a empresa. Sem assinatura ativa (`status_assinatura = 'teste'` = não assinou), **não há acesso** ao app. Ordem: conta → empresa → **escolher plano + pagar** → catálogo → estoque → custos → equipe → primeira venda. No passo de equipe: Básico mostra "Assine o PRO"; PRO tem 2 inclusos + extras a R$ 29,90/mês (cobrados quando o funcionário aceita).
+- **Sem teste grátis (PLAN-2 Fase 4; renomeado na PLAN-7 Fase 2):** o patrão **escolhe e paga o plano (Básico/PRO) no próprio onboarding**, logo depois de criar a empresa. Sem assinatura ativa (`status_assinatura = 'pendente'` = criada, ainda não assinou — era `'teste'`, renomeado p/ deixar claro que não há trial), **não há acesso** ao app. Ordem: conta → empresa → **escolher plano + pagar** → catálogo → estoque → custos → equipe → primeira venda. No passo de equipe: Básico mostra "Assine o PRO"; PRO tem 2 inclusos + extras a R$ 29,90/mês (cobrados quando o funcionário aceita).
 - Cada item de catálogo guarda **custo** e **preço de venda** desde o cadastro (o lucro é `preço − custo`, calculado no servidor).
 - **Despesas do dia a dia NÃO entram aqui** — são lançadas na operação (função 7 do patrão). No onboarding entram apenas **custos fixos mensais** e **taxas**.
 - O onboarding tem **estado de progresso** (`empresas.onboarding_completo`): a área do patrão só abre com empresa + catálogo + custos/taxas prontos. O **estoque é pulável** ("fazer depois") e não bloqueia.

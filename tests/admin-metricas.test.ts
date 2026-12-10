@@ -9,7 +9,7 @@ import { PRECOS } from "@/lib/stripe/planos";
 
 describe("MRR por empresa (admin)", () => {
   it("só conta receita quando a assinatura está ativa", () => {
-    expect(mrrEmpresaCentavos("basico", "teste", 0)).toBe(0);
+    expect(mrrEmpresaCentavos("basico", "pendente", 0)).toBe(0);
     expect(mrrEmpresaCentavos("pro", "inadimplente", 3)).toBe(0);
     expect(mrrEmpresaCentavos("pro", "bloqueada", 3)).toBe(0);
     expect(mrrEmpresaCentavos("pro", "cancelada", 3)).toBe(0);

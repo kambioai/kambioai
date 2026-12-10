@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, CalendarClock, LifeBuoy, Send, Ticket } from "lucide-react";
+import { Ban, LifeBuoy, Send, Ticket } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Cartao } from "@/components/ui/cartao";
@@ -10,13 +10,12 @@ import type { StatusAssinatura } from "@/lib/rotulos";
 import {
   bloquearEmpresa,
   desbloquearEmpresa,
-  estenderTeste,
   registrarModoSuporte,
 } from "@/server/admin";
 
 /**
- * Ações do admin na ficha da empresa. Bloquear/desbloquear e estender teste são
- * reais (mudam o status, a régua recalcula na hora). Cupom e reenviar convite
+ * Ações do admin na ficha da empresa. Bloquear/desbloquear são reais (mudam o
+ * status, a régua recalcula na hora). Cupom e reenviar convite
  * dependem de Stripe/e-mail (Fase 14) — ficam desativados com aviso. Modo
  * suporte exige um motivo (LGPD) e leva à visão somente-leitura.
  */
@@ -67,16 +66,6 @@ export function AcoesEmpresa({
       ) : null}
 
       <div className="grid gap-2 sm:grid-cols-2">
-        <Button
-          variant="secundario"
-          className="justify-start"
-          onClick={() => rodar("teste", () => estenderTeste(empresaId))}
-          disabled={ocupado !== null}
-        >
-          <CalendarClock className="h-5 w-5" aria-hidden="true" />
-          {ocupado === "teste" ? "Aplicando..." : "Estender teste"}
-        </Button>
-
         <Button
           variant="secundario"
           className="justify-start opacity-60"

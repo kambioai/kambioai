@@ -34,9 +34,9 @@ export default async function LayoutPatrao({
   // O onboarding e a escolha de plano são do DONO. O gerente nunca é mandado
   // pro /comecar (ele não pode onboardar — e isso evitaria um loop de redirect).
   if (ehPatrao && (!emp || !emp.onboarding_completo)) redirect("/comecar");
-  // Sem acesso grátis (PLAN-2 Fase 4): status `teste` = ainda não assinou →
+  // Sem acesso grátis (PLAN-2 Fase 4): status `pendente` = ainda não assinou →
   // volta pro onboarding pra escolher o plano e pagar.
-  if (ehPatrao && emp?.status_assinatura === "teste") redirect("/comecar");
+  if (ehPatrao && emp?.status_assinatura === "pendente") redirect("/comecar");
 
   // Para o patrão, `emp` já é garantida (redireciona acima); para o gerente,
   // caímos num default seguro se faltar algo (não deveria, mas evita quebrar).

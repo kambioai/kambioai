@@ -1491,7 +1491,7 @@ export type Database = {
         | "outro"
       status_assinatura:
         | "ativa"
-        | "teste"
+        | "pendente"
         | "inadimplente"
         | "bloqueada"
         | "cancelada"
@@ -1653,7 +1653,7 @@ export const Constants = {
       ],
       status_assinatura: [
         "ativa",
-        "teste",
+        "pendente",
         "inadimplente",
         "bloqueada",
         "cancelada",
