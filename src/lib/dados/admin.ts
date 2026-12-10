@@ -274,7 +274,9 @@ export interface UsoIaAdmin {
 }
 
 export async function lerUsoIaAdmin(): Promise<UsoIaAdmin> {
-  const empresas = await carregarEmpresas();
+  // Só empresas reais (PLAN-7 F6 reusa o filtro da F5): os totais/lista não
+  // somam órfãs nem contas de teste.
+  const empresas = (await carregarEmpresas()).filter(empresaReal);
   const custoMesCentavos = empresas.reduce(
     (s, e) => s + e.custoIaMesCentavos,
     0,
@@ -294,9 +296,26 @@ export async function lerUsoIaAdmin(): Promise<UsoIaAdmin> {
     }))
     .sort((a, b) => b.custoMesCentavos - a.custoMesCentavos);
 
-  // "Frases que falharam" ainda não é capturado (uso_ia não guarda a transcrição
-  // da falha). Fica a lista vazia (estado honesto) até termos essa captura.
-  return { custoMesCentavos, taxaCorrecaoMedia, porEmpresa, frasesFalharam: [] };
+  // Frases que a IA não entendeu (PLAN-7 F6): capturadas pela rota de voz em
+  // `frases_nao_entendidas`. Lê as mais recentes e só de empresa real.
+  const nomePorId = new Map(empresas.map((e) => [e.id, e.nome]));
+  const svc = criarClienteServico();
+  const { data: frasesRaw } = await svc
+    .from("frases_nao_entendidas")
+    .select("id, empresa_id, transcricao, motivo, criado_em")
+    .order("criado_em", { ascending: false })
+    .limit(50);
+  const frasesFalharam: FraseFalhou[] = (frasesRaw ?? [])
+    .filter((f) => nomePorId.has(f.empresa_id))
+    .map((f) => ({
+      id: f.id,
+      empresa: nomePorId.get(f.empresa_id) ?? "—",
+      frase: f.transcricao,
+      motivo: f.motivo,
+      diasAtras: diasDesde(f.criado_em),
+    }));
+
+  return { custoMesCentavos, taxaCorrecaoMedia, porEmpresa, frasesFalharam };
 }
 
 // ----- Planos / Cupons -----
