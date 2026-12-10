@@ -57,25 +57,9 @@ export async function criarEnviarComunicado(entrada: {
 
   const svc = criarClienteServico();
 
-  // Empresas-alvo (com acesso — não manda pra bloqueada/cancelada). Filtra por
-  // plano/segmento com o helper PURO empresaNoPublico (mesma regra da RLS 0018).
-  const { data: todas } = await svc
-    .from("empresas")
-    .select("id, plano, segmento")
-    .not("status_assinatura", "in", "(bloqueada,cancelada)");
-  const empresas = (todas ?? []).filter((e) =>
-    empresaNoPublico(publico, { plano: e.plano ?? "", segmento: e.segmento ?? "" }),
-  );
-
-  let alcance = 0;
-  for (const e of empresas) {
-    alcance += await enviarPushPatrao(svc, e.id, {
-      titulo,
-      corpo,
-      url: "/patrao/painel",
-      tag: "comunicado",
-    });
-  }
+  // Empresas-alvo (com acesso — não manda pra bloqueada/cancelada), filtradas
+  // por plano/segmento (mesma regra da RLS 0018). Push + contagem no helper.
+  const alcance = await dispararComunicado(svc, { titulo, corpo, publico });
 
   const { error } = await svc.from("comunicados").insert({
     titulo,
@@ -87,6 +71,120 @@ export async function criarEnviarComunicado(entrada: {
     enviado_em: new Date().toISOString(),
   });
   if (error) return { ok: false, erro: "Não consegui salvar o comunicado." };
+
+  revalidatePath("/admin/comunicados");
+  return { ok: true, alcance };
+}
+
+/** Envia o push de um comunicado às empresas-alvo COM acesso. Retorna o alcance
+ * (aparelhos avisados). Reusado por criar e reenviar. */
+async function dispararComunicado(
+  svc: ReturnType<typeof criarClienteServico>,
+  com: { titulo: string; corpo: string; publico: string },
+): Promise<number> {
+  const { data: todas } = await svc
+    .from("empresas")
+    .select("id, plano, segmento")
+    .not("status_assinatura", "in", "(bloqueada,cancelada)");
+  const empresas = (todas ?? []).filter((e) =>
+    empresaNoPublico(com.publico, {
+      plano: e.plano ?? "",
+      segmento: e.segmento ?? "",
+    }),
+  );
+  let alcance = 0;
+  for (const e of empresas) {
+    alcance += await enviarPushPatrao(svc, e.id, {
+      titulo: com.titulo,
+      corpo: com.corpo,
+      url: "/patrao/painel",
+      tag: "comunicado",
+    });
+  }
+  return alcance;
+}
+
+/** Edita título/texto/público de um comunicado. NÃO reenvia push nem mexe no
+ * `enviado_em` (quem já viu continua vendo; a régua de data não muda). */
+export async function editarComunicado(entrada: {
+  id: string;
+  titulo: string;
+  corpo: string;
+  publico: PublicoComunicado;
+}): Promise<Resultado> {
+  const adm = await exigirAdmin();
+  if (!adm) return { ok: false, erro: "Só o admin pode fazer isso." };
+  if (!z.string().uuid().safeParse(entrada.id).success) {
+    return { ok: false, erro: "Comunicado inválido." };
+  }
+  const parsed = comunicadoSchema.safeParse(entrada);
+  if (!parsed.success) return { ok: false, erro: "Preencha título e texto." };
+
+  const { error } = await criarClienteServico()
+    .from("comunicados")
+    .update({
+      titulo: parsed.data.titulo,
+      corpo: parsed.data.corpo,
+      publico: parsed.data.publico,
+    })
+    .eq("id", entrada.id);
+  if (error) return { ok: false, erro: "Não consegui salvar a edição." };
+
+  revalidatePath("/admin/comunicados");
+  return { ok: true };
+}
+
+/** Exclui um comunicado (some do admin e do sino das oficinas). */
+export async function excluirComunicado(id: string): Promise<Resultado> {
+  const adm = await exigirAdmin();
+  if (!adm) return { ok: false, erro: "Só o admin pode fazer isso." };
+  if (!z.string().uuid().safeParse(id).success) {
+    return { ok: false, erro: "Comunicado inválido." };
+  }
+  const { error } = await criarClienteServico()
+    .from("comunicados")
+    .delete()
+    .eq("id", id);
+  if (error) return { ok: false, erro: "Não consegui excluir." };
+
+  revalidatePath("/admin/comunicados");
+  return { ok: true };
+}
+
+/** Reenvia um comunicado: dispara o push de novo e atualiza `enviado_em = agora`.
+ * Com a RLS da 0042, quem entrou depois do 1º envio passa a ver (criado_em <=
+ * novo enviado_em). Vira 'enviado' se ainda era rascunho. */
+export async function reenviarComunicado(
+  id: string,
+): Promise<{ ok: true; alcance: number } | { ok: false; erro: string }> {
+  const adm = await exigirAdmin();
+  if (!adm) return { ok: false, erro: "Só o admin pode fazer isso." };
+  if (!z.string().uuid().safeParse(id).success) {
+    return { ok: false, erro: "Comunicado inválido." };
+  }
+  const svc = criarClienteServico();
+  const { data: com } = await svc
+    .from("comunicados")
+    .select("titulo, corpo, publico")
+    .eq("id", id)
+    .single();
+  if (!com) return { ok: false, erro: "Comunicado não encontrado." };
+
+  const alcance = await dispararComunicado(svc, {
+    titulo: com.titulo,
+    corpo: com.corpo,
+    publico: com.publico,
+  });
+
+  const { error } = await svc
+    .from("comunicados")
+    .update({
+      status: "enviado",
+      alcance,
+      enviado_em: new Date().toISOString(),
+    })
+    .eq("id", id);
+  if (error) return { ok: false, erro: "Não consegui reenviar." };
 
   revalidatePath("/admin/comunicados");
   return { ok: true, alcance };

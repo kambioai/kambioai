@@ -64,38 +64,18 @@ export interface FraseFalhou {
 export interface Comunicado {
   id: string;
   titulo: string;
+  /** Texto do comunicado — usado pra preencher o editor (PLAN-7 F8). */
+  corpo: string;
+  /** Rótulo amigável do público (ex.: "Plano Básico", "Segmento: Mecânica"). */
   publico: string;
+  /** Chave crua do público (todas/basico/pro/<segmento>) — pro editor (F8). */
+  publicoRaw: string;
   status: "enviado" | "rascunho";
   alcance: number;
   diasAtras: number;
 }
 
-export const comunicadosMock: Comunicado[] = [
-  {
-    id: "co-1",
-    titulo: "Novidade: histórico por placa",
-    publico: "Todas as oficinas",
-    status: "enviado",
-    alcance: 7,
-    diasAtras: 2,
-  },
-  {
-    id: "co-2",
-    titulo: "Dica: feche o caixa todo dia",
-    publico: "Plano Básico",
-    status: "enviado",
-    alcance: 4,
-    diasAtras: 5,
-  },
-  {
-    id: "co-3",
-    titulo: "Manutenção programada no domingo",
-    publico: "Todas as oficinas",
-    status: "rascunho",
-    alcance: 0,
-    diasAtras: 0,
-  },
-];
+// comunicadosMock REMOVIDO na PLAN-7 Fase 8 (dados reais em dados/admin.ts).
 
 export interface Cupom {
   id: string;

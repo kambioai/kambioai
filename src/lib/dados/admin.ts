@@ -390,12 +390,14 @@ export async function listarComunicados(): Promise<Comunicado[]> {
   const svc = criarClienteServico();
   const { data } = await svc
     .from("comunicados")
-    .select("id, titulo, publico, status, alcance, criado_em, enviado_em")
+    .select("id, titulo, corpo, publico, status, alcance, criado_em, enviado_em")
     .order("criado_em", { ascending: false });
   return (data ?? []).map((c) => ({
     id: c.id,
     titulo: c.titulo,
+    corpo: c.corpo,
     publico: rotuloPublico(c.publico),
+    publicoRaw: c.publico,
     status: c.status === "enviado" ? "enviado" : "rascunho",
     alcance: c.alcance,
     diasAtras: diasDesde(c.enviado_em ?? c.criado_em),
