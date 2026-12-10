@@ -32,7 +32,11 @@ export function nivelAcesso(
   status: StatusAssinatura,
   inadimplenteDesde: string | null,
   agora: Date = new Date(),
+  isento = false,
 ): NivelAcesso {
+  // Cortesia (PLAN-7 Fase 3): empresa isenta tem acesso total, pra sempre,
+  // independente de status/inadimplência. A régua nunca a toca.
+  if (isento) return "completo";
   if (status === "bloqueada" || status === "cancelada") return "bloqueado";
   // `pendente` = conta nova que ainda NÃO assinou. Não há teste grátis (PLAN-2
   // Fase 4): o acesso ao app é barrado no roteamento (patrao/layout manda pro
@@ -52,7 +56,10 @@ export function avisoCobranca(
   status: StatusAssinatura,
   inadimplenteDesde: string | null,
   agora: Date = new Date(),
+  isento = false,
 ): string | null {
+  // Empresa de cortesia nunca vê aviso de cobrança.
+  if (isento) return null;
   if (status === "bloqueada" || status === "cancelada") {
     return "Sua assinatura está bloqueada. Regularize para voltar a usar o Kambio.";
   }

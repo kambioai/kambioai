@@ -87,14 +87,15 @@ export async function acessoEmpresa(): Promise<AcessoEmpresa | null> {
   const sb = await criarClienteServidor();
   const { data } = await sb
     .from("empresas")
-    .select("status_assinatura, inadimplente_desde")
+    .select("status_assinatura, inadimplente_desde, isento")
     .limit(1)
     .maybeSingle();
   if (!data) return null;
   const status = data.status_assinatura as StatusAssinatura;
+  const isento = data.isento === true;
   return {
-    nivel: nivelAcesso(status, data.inadimplente_desde),
-    aviso: avisoCobranca(status, data.inadimplente_desde),
+    nivel: nivelAcesso(status, data.inadimplente_desde, undefined, isento),
+    aviso: avisoCobranca(status, data.inadimplente_desde, undefined, isento),
     status,
   };
 }
