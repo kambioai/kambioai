@@ -17,6 +17,10 @@ function diasAtras(n: number): string {
   return new Date(Date.now() - n * 86_400_000).toISOString();
 }
 
+function horasAtras(n: number): string {
+  return new Date(Date.now() - n * 3_600_000).toISOString();
+}
+
 describe("régua de cobrança (função pura)", () => {
   it("ativa e pendente têm acesso completo", () => {
     expect(nivelAcesso("ativa", null)).toBe("completo");
@@ -33,10 +37,11 @@ describe("régua de cobrança (função pura)", () => {
     expect(avisoCobranca("inadimplente", diasAtras(30), new Date(), true)).toBeNull();
   });
 
-  it("inadimplente escalona: aviso → leitura (7d) → bloqueio (15d)", () => {
-    expect(nivelAcesso("inadimplente", diasAtras(1))).toBe("completo");
-    expect(nivelAcesso("inadimplente", diasAtras(7))).toBe("leitura");
-    expect(nivelAcesso("inadimplente", diasAtras(15))).toBe("bloqueado");
+  it("inadimplente: completo nas primeiras 24h, bloqueado depois (PLAN-7 F4)", () => {
+    expect(nivelAcesso("inadimplente", horasAtras(1))).toBe("completo");
+    expect(nivelAcesso("inadimplente", horasAtras(23))).toBe("completo");
+    expect(nivelAcesso("inadimplente", horasAtras(24))).toBe("bloqueado");
+    expect(nivelAcesso("inadimplente", diasAtras(2))).toBe("bloqueado");
   });
 
   it("bloqueada e cancelada são sempre bloqueio", () => {

@@ -64,7 +64,7 @@ export default async function LayoutPatrao({
     <AppShell perfil="patrao" rotulo={rotuloMenu}>
       {aviso ? (
         <div className="mb-4">
-          <AvisoCobranca texto={aviso} nivel={nivel} />
+          <AvisoCobranca texto={aviso} podeResolver={ehPatrao} />
         </div>
       ) : null}
       {children}

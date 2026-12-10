@@ -247,7 +247,7 @@ Tudo que funciona por voz **também funciona digitando**.
 - **Básico → PRO**: ao convidar o 1º funcionário, troca o item da assinatura; diferença proporcional na próxima fatura.
 - **Funcionário extra**: 3º funcionário aceita convite → aumenta quantidade; desativa → diminui.
 - **Trocar cartão/cancelar**: portal do cliente Stripe, aberto pela tela Conta.
-- **Falha de pagamento** → régua configurável: aviso no vencimento → lembrete em 3 dias → **só leitura** em 7 dias → **bloqueio** em 15. Pagou: acesso volta na hora.
+- **Falha de pagamento (régua PLAN-7 Fase 4)** → cartão recusado: status **"Em atraso"** (`inadimplente`) + **push na hora** avisando **24h** de prazo (`notificarPagamentoRecusado`, disparado pelo webhook na 1ª recusa). Passadas **24h** sem pagar → **bloqueio** (o app não abre; tela com botão pro portal do Stripe). **Não há mais fase de "só leitura".** O Stripe segue tentando recobrar; quando **desiste (7 dias)**, emite `subscription.deleted` → status **"Cancelada"**. Pagou: acesso volta na hora. **Nenhum dado é apagado** em "Em atraso", "Bloqueada" ou "Cancelada" — só o próprio dono apaga contas (de teste). O bloqueio é **derivado on-read** (`nivelAcesso`/`HORAS_BLOQUEIO` em `src/lib/stripe/acesso.ts`), não depende de cron.
 - **Webhooks tratados**: assinatura criada/alterada/cancelada; fatura paga; pagamento falhou.
 - **Sempre verificar a assinatura do webhook** (`STRIPE_WEBHOOK_SECRET`) antes de mudar status.
 - **Pix**: conta BR só aceita Pix em pagamento único → **assinatura é só cartão**. (Pix/dinheiro/débito/crédito existem como forma de pagamento **das OS**, não da assinatura Kambio.)

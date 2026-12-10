@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 
+import { notificarPagamentoRecusado } from "@/server/notificacoes";
 import { obterStripe } from "@/lib/stripe/cliente";
 import { promosUsadosNaSessao } from "@/lib/stripe/cupons";
 import { planoDaAssinatura } from "@/lib/stripe/planos";
@@ -179,6 +180,12 @@ export async function POST(req: Request) {
           inadimplente_desde:
             atual?.inadimplente_desde ?? new Date().toISOString(),
         });
+        // Na PRIMEIRA recusa (ainda não estava inadimplente), avisa o patrão na
+        // hora: tem 24h antes do bloqueio (PLAN-7 Fase 4). Nas retentativas do
+        // Stripe não repete o push.
+        if (!atual?.inadimplente_desde) {
+          await notificarPagamentoRecusado(empresaId);
+        }
       }
       break;
     }

@@ -102,7 +102,7 @@ export type StatusAssinatura =
 export const rotuloStatusAssinatura: Record<StatusAssinatura, string> = {
   ativa: "Ativa",
   pendente: "Aguardando pagamento",
-  inadimplente: "Inadimplente",
+  inadimplente: "Em atraso",
   bloqueada: "Bloqueada",
   cancelada: "Cancelada",
 };

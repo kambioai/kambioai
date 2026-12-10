@@ -47,7 +47,7 @@ export default async function LayoutFuncionario({
     <AppShell perfil="funcionario">
       {aviso ? (
         <div className="mb-4">
-          <AvisoCobranca texto={aviso} nivel={nivel} />
+          <AvisoCobranca texto={aviso} />
         </div>
       ) : null}
       {children}

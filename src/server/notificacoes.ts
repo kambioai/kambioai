@@ -67,6 +67,28 @@ export async function notificarOsPaga(
   }
 }
 
+/**
+ * Cartão da assinatura recusado (PLAN-7 Fase 4): avisa o patrão na HORA, com
+ * urgência alta, que tem 24h pra atualizar o cartão antes do bloqueio. Chamado
+ * pelo webhook do Stripe na PRIMEIRA recusa. Best-effort.
+ */
+export async function notificarPagamentoRecusado(
+  empresaId: string,
+): Promise<void> {
+  try {
+    await enviarPushPatrao(criarClienteServico(), empresaId, {
+      titulo: "Pagamento recusado",
+      corpo:
+        "Não conseguimos cobrar sua assinatura. Você tem 24h para atualizar o cartão antes do bloqueio.",
+      url: "/patrao/conta",
+      urgencia: "high",
+      tag: "cobranca",
+    });
+  } catch {
+    // push é best-effort
+  }
+}
+
 /** Mudança de status de uma OS (ex.: ficou pronta). */
 export async function notificarStatus(
   empresaId: string,

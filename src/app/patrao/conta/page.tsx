@@ -25,7 +25,7 @@ const ASSINATURA_ROTULO: Record<
     classe: "bg-fundo text-texto-secundario",
   },
   inadimplente: {
-    texto: "Pagamento pendente",
+    texto: "Em atraso",
     classe: "bg-atencao-fundo text-atencao",
   },
   bloqueada: { texto: "Bloqueada", classe: "bg-erro-fundo text-erro" },
