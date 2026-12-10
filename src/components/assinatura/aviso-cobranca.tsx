@@ -1,19 +1,18 @@
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 
-import type { NivelAcesso } from "@/lib/stripe/acesso";
-
 /**
- * Faixa de aviso de cobrança no topo da área logada. Em modo leitura/aviso,
- * leva o patrão para a Conta resolver o pagamento. Laranja (atenção), nunca
- * vermelho de marca.
+ * Faixa de aviso de cobrança no topo da área logada (janela de 24h antes do
+ * bloqueio — PLAN-7 Fase 4). Laranja (atenção), nunca vermelho de marca. O link
+ * "Atualizar pagamento" só aparece pra quem pode resolver (patrão); o
+ * funcionário vê só o aviso.
  */
 export function AvisoCobranca({
   texto,
-  nivel,
+  podeResolver = false,
 }: {
   texto: string;
-  nivel: NivelAcesso;
+  podeResolver?: boolean;
 }) {
   return (
     <div className="flex items-start gap-3 rounded-2xl bg-atencao-fundo px-4 py-3">
@@ -23,7 +22,7 @@ export function AvisoCobranca({
       />
       <div className="space-y-1">
         <p className="text-corpo font-medium text-atencao">{texto}</p>
-        {nivel !== "completo" ? (
+        {podeResolver ? (
           <Link
             href="/patrao/conta"
             className="inline-block text-legenda font-medium text-atencao underline"

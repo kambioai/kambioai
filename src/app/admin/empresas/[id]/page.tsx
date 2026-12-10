@@ -11,8 +11,6 @@ import { buscarEmpresaAdmin } from "@/lib/dados/admin";
 import type { EmpresaAdmin } from "@/lib/mock/admin";
 import { rotuloSegmentoCom } from "@/lib/rotulos";
 import {
-  DIAS_BLOQUEIO,
-  DIAS_SO_LEITURA,
   diasDeInadimplencia,
   nivelAcesso,
   type NivelAcesso,
@@ -33,7 +31,6 @@ function rotuloEquipe({ funcionarios, gerentes }: EmpresaAdmin): string {
 
 const NIVEL_ACESSO_ROTULO: Record<NivelAcesso, string> = {
   completo: "acesso completo",
-  leitura: "em modo leitura",
   bloqueado: "acesso bloqueado",
 };
 
@@ -108,16 +105,19 @@ export default async function FichaEmpresa({
                 const nivel = nivelAcesso(
                   empresa.status,
                   empresa.inadimplenteDesde,
+                  undefined,
+                  empresa.isento,
                 );
                 return (
                   <>
                     <p className="mt-1 text-corpo text-texto">
-                      Inadimplente {diasLabel(dias)} ·{" "}
+                      Em atraso {diasLabel(dias)} ·{" "}
                       <strong>{NIVEL_ACESSO_ROTULO[nivel]}</strong>
                     </p>
                     <p className="text-legenda text-texto-secundario">
-                      Régua: completo → só leitura em {DIAS_SO_LEITURA} dias →
-                      bloqueio em {DIAS_BLOQUEIO} dias de atraso.
+                      Régua: 24h após a recusa do cartão → bloqueio. O Stripe
+                      tenta recobrar por 7 dias; depois, a assinatura é
+                      cancelada. Nenhum dado é apagado.
                     </p>
                   </>
                 );

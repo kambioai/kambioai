@@ -1,8 +1,12 @@
 // Régua de cobrança (CLAUDE.md §7), como função PURA e testável. O nível de
 // acesso é DERIVADO do status + desde quando está inadimplente — assim funciona
-// sem depender de cron (o cron da Fase 12 só manda os avisos).
+// sem depender de cron (o bloqueio é recalculado a cada carregamento de tela).
 //
-// aviso no vencimento → lembrete em 3 dias → só leitura em 7 → bloqueio em 15.
+// Régua (PLAN-7 Fase 4): cartão recusado → "Em atraso" + 24h de prazo (push na
+// hora). Passadas 24h sem pagar → BLOQUEIO (o app não abre). Não há mais fase de
+// "só leitura". O Stripe segue tentando recobrar; quando desiste (7 dias), a
+// assinatura vira 'cancelada' via webhook. Nenhum dado é apagado — reativa na
+// hora ao pagar.
 
 export type StatusAssinatura =
   | "ativa"
@@ -11,13 +15,15 @@ export type StatusAssinatura =
   | "bloqueada"
   | "cancelada";
 
-export type NivelAcesso = "completo" | "leitura" | "bloqueado";
+export type NivelAcesso = "completo" | "bloqueado";
 
-export const DIAS_SO_LEITURA = 7;
-export const DIAS_BLOQUEIO = 15;
+/** Horas de tolerância após a recusa do cartão antes de bloquear o acesso. */
+export const HORAS_BLOQUEIO = 24;
 
 const MS_DIA = 86_400_000;
+const MS_HORA = 3_600_000;
 
+/** Dias inteiros desde o início da inadimplência (para exibição na ficha). */
 export function diasDeInadimplencia(
   inadimplenteDesde: string | null,
   agora: Date = new Date(),
@@ -26,6 +32,17 @@ export function diasDeInadimplencia(
   const t = new Date(inadimplenteDesde).getTime();
   if (Number.isNaN(t)) return 0;
   return Math.floor((agora.getTime() - t) / MS_DIA);
+}
+
+/** Horas inteiras desde o início da inadimplência (base do bloqueio em 24h). */
+export function horasDeInadimplencia(
+  inadimplenteDesde: string | null,
+  agora: Date = new Date(),
+): number {
+  if (!inadimplenteDesde) return 0;
+  const t = new Date(inadimplenteDesde).getTime();
+  if (Number.isNaN(t)) return 0;
+  return Math.floor((agora.getTime() - t) / MS_HORA);
 }
 
 export function nivelAcesso(
@@ -44,11 +61,9 @@ export function nivelAcesso(
   // quebrar a régua de cobrança das contas já ativas.
   if (status === "ativa" || status === "pendente") return "completo";
 
-  // inadimplente: escalona pelo tempo.
-  const dias = diasDeInadimplencia(inadimplenteDesde, agora);
-  if (dias >= DIAS_BLOQUEIO) return "bloqueado";
-  if (dias >= DIAS_SO_LEITURA) return "leitura";
-  return "completo";
+  // inadimplente: completo nas primeiras 24h, bloqueado depois.
+  const horas = horasDeInadimplencia(inadimplenteDesde, agora);
+  return horas >= HORAS_BLOQUEIO ? "bloqueado" : "completo";
 }
 
 /** Mensagem curta pro aviso na tela, conforme a fase da régua. */
@@ -64,12 +79,9 @@ export function avisoCobranca(
     return "Sua assinatura está bloqueada. Regularize para voltar a usar o Kambio.";
   }
   if (status !== "inadimplente") return null;
-  const dias = diasDeInadimplencia(inadimplenteDesde, agora);
-  if (dias >= DIAS_BLOQUEIO) {
+  const horas = horasDeInadimplencia(inadimplenteDesde, agora);
+  if (horas >= HORAS_BLOQUEIO) {
     return "Pagamento em atraso: acesso bloqueado. Atualize o cartão para liberar.";
   }
-  if (dias >= DIAS_SO_LEITURA) {
-    return "Pagamento em atraso: conta em modo leitura. Atualize o cartão para voltar a lançar.";
-  }
-  return "Não conseguimos cobrar sua assinatura. Atualize o cartão para não perder o acesso.";
+  return "Não conseguimos cobrar sua assinatura. Você tem 24h para atualizar o cartão antes do bloqueio.";
 }
