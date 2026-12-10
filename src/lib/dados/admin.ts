@@ -130,7 +130,7 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
 
   return (empresas ?? []).map((e) => {
     const planoChave: Plano = e.plano === "pro" ? "pro" : "basico";
-    const status = (e.status_assinatura ?? "teste") as StatusAssinatura;
+    const status = (e.status_assinatura ?? "pendente") as StatusAssinatura;
     const funcionarios = funcPorEmpresa.get(e.id) ?? 0;
     const gerentes = gerPorEmpresa.get(e.id) ?? 0;
     const assentos = assentosPagos(funcionarios, gerentes);

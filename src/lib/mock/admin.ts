@@ -18,7 +18,7 @@ export interface EmpresaAdmin {
   funcionarios: number;
   /** Só gerentes ativos (para exibição). Assentos pagos = funcionários + gerentes. */
   gerentes: number;
-  /** Valor mensal da assinatura (0 se em teste, bloqueada ou cancelada). */
+  /** Valor mensal da assinatura (0 se pendente, bloqueada ou cancelada). */
   mrrCentavos: number;
   custoIaMesCentavos: number;
   /** Fração das OS em que o patrão corrigiu o cartão da IA (0..1). */
@@ -124,7 +124,7 @@ export const empresasAdminMock: EmpresaAdmin[] = [
     segmento: "troca_oleo",
     cidade: "Goiânia",
     plano: "Básico",
-    status: "teste",
+    status: "pendente",
     funcionarios: 0,
     gerentes: 0,
     mrrCentavos: 0,

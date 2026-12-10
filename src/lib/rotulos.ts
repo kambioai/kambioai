@@ -94,14 +94,14 @@ export function rotuloSegmentoCom(
 
 export type StatusAssinatura =
   | "ativa"
-  | "teste"
+  | "pendente"
   | "inadimplente"
   | "bloqueada"
   | "cancelada";
 
 export const rotuloStatusAssinatura: Record<StatusAssinatura, string> = {
   ativa: "Ativa",
-  teste: "Em teste",
+  pendente: "Aguardando pagamento",
   inadimplente: "Inadimplente",
   bloqueada: "Bloqueada",
   cancelada: "Cancelada",

@@ -6,7 +6,7 @@
 
 export type StatusAssinatura =
   | "ativa"
-  | "teste"
+  | "pendente"
   | "inadimplente"
   | "bloqueada"
   | "cancelada";
@@ -34,11 +34,11 @@ export function nivelAcesso(
   agora: Date = new Date(),
 ): NivelAcesso {
   if (status === "bloqueada" || status === "cancelada") return "bloqueado";
-  // `teste` = conta nova que ainda NÃO assinou. Não há teste grátis (PLAN-2
+  // `pendente` = conta nova que ainda NÃO assinou. Não há teste grátis (PLAN-2
   // Fase 4): o acesso ao app é barrado no roteamento (patrao/layout manda pro
   // onboarding pra escolher o plano e pagar). Aqui segue "completo" só para não
   // quebrar a régua de cobrança das contas já ativas.
-  if (status === "ativa" || status === "teste") return "completo";
+  if (status === "ativa" || status === "pendente") return "completo";
 
   // inadimplente: escalona pelo tempo.
   const dias = diasDeInadimplencia(inadimplenteDesde, agora);

@@ -18,9 +18,9 @@ function diasAtras(n: number): string {
 }
 
 describe("régua de cobrança (função pura)", () => {
-  it("ativa e teste têm acesso completo", () => {
+  it("ativa e pendente têm acesso completo", () => {
     expect(nivelAcesso("ativa", null)).toBe("completo");
-    expect(nivelAcesso("teste", null)).toBe("completo");
+    expect(nivelAcesso("pendente", null)).toBe("completo");
   });
 
   it("inadimplente escalona: aviso → leitura (7d) → bloqueio (15d)", () => {

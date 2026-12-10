@@ -961,7 +961,7 @@ export async function lerAssinatura(): Promise<AssinaturaInfo> {
   const pro = data?.plano === "pro";
   return {
     plano: pro ? "PRO" : "Básico",
-    status: (data?.status_assinatura ?? "teste") as StatusAssinatura,
+    status: (data?.status_assinatura ?? "pendente") as StatusAssinatura,
     jaAssinou: Boolean(data?.stripe_subscription_id),
     valorCentavos: pro ? 17990 : 12990,
   };

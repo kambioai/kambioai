@@ -3,7 +3,7 @@ import { PRECOS, type Plano } from "@/lib/stripe/planos";
 
 // Métricas do painel admin (PURO, testável — sem banco). Dinheiro em centavos.
 // MRR = o que a oficina paga por mês, e só conta quando a assinatura está ATIVA
-// (teste/inadimplente/bloqueada/cancelada não entram na receita realizada).
+// (pendente/inadimplente/bloqueada/cancelada não entram na receita realizada).
 
 /**
  * Assentos pagos de uma empresa = funcionários + gerentes (PLAN-5 F6 / PLAN-6
