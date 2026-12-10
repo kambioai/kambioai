@@ -70,7 +70,7 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
       svc
         .from("empresas")
         .select(
-          "id, nome, segmento, segmento_livre, cidade, plano, status_assinatura, inadimplente_desde, criado_em",
+          "id, nome, segmento, segmento_livre, cidade, plano, status_assinatura, inadimplente_desde, isento, criado_em",
         )
         .order("criado_em"),
       svc
@@ -160,6 +160,7 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
         ? diasDesde(new Date(ultima).toISOString())
         : diasDesde(e.criado_em),
       inadimplenteDesde: e.inadimplente_desde ?? null,
+      isento: e.isento === true,
       criadoEmISO: e.criado_em,
       planoChave,
     };

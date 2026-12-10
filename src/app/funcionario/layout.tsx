@@ -25,13 +25,15 @@ export default async function LayoutFuncionario({
   const sb = await criarClienteServidor();
   const { data: emp } = await sb
     .from("empresas")
-    .select("status_assinatura, inadimplente_desde")
+    .select("status_assinatura, inadimplente_desde, isento")
     .limit(1)
     .maybeSingle();
 
+  // Cortesia (PLAN-7 Fase 3): numa oficina isenta, o funcionário também opera.
+  const isento = emp?.isento === true;
   const status = (emp?.status_assinatura ?? "ativa") as StatusAssinatura;
-  const nivel = nivelAcesso(status, emp?.inadimplente_desde ?? null);
-  const aviso = avisoCobranca(status, emp?.inadimplente_desde ?? null);
+  const nivel = nivelAcesso(status, emp?.inadimplente_desde ?? null, undefined, isento);
+  const aviso = avisoCobranca(status, emp?.inadimplente_desde ?? null, undefined, isento);
 
   if (nivel === "bloqueado") {
     return (

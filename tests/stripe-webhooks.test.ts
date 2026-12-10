@@ -23,6 +23,16 @@ describe("régua de cobrança (função pura)", () => {
     expect(nivelAcesso("pendente", null)).toBe("completo");
   });
 
+  it("cortesia (isento) tem acesso completo mesmo bloqueada/inadimplente", () => {
+    // 4º arg = isento: a régua nunca toca uma empresa de cortesia (PLAN-7 F3).
+    expect(nivelAcesso("bloqueada", null, new Date(), true)).toBe("completo");
+    expect(nivelAcesso("cancelada", null, new Date(), true)).toBe("completo");
+    expect(nivelAcesso("inadimplente", diasAtras(30), new Date(), true)).toBe(
+      "completo",
+    );
+    expect(avisoCobranca("inadimplente", diasAtras(30), new Date(), true)).toBeNull();
+  });
+
   it("inadimplente escalona: aviso → leitura (7d) → bloqueio (15d)", () => {
     expect(nivelAcesso("inadimplente", diasAtras(1))).toBe("completo");
     expect(nivelAcesso("inadimplente", diasAtras(7))).toBe("leitura");

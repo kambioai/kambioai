@@ -36,6 +36,19 @@ async function aplicar(
   await service.from("empresas").update(campos).eq("id", empresaId);
 }
 
+/** Empresa de cortesia (PLAN-7 Fase 3): o Stripe nunca mexe no status dela. */
+async function empresaIsenta(
+  service: ReturnType<typeof criarClienteServico>,
+  empresaId: string,
+): Promise<boolean> {
+  const { data } = await service
+    .from("empresas")
+    .select("isento")
+    .eq("id", empresaId)
+    .maybeSingle();
+  return data?.isento === true;
+}
+
 export async function POST(req: Request) {
   const segredo = process.env.STRIPE_WEBHOOK_SECRET;
   if (!segredo) {
@@ -99,6 +112,7 @@ export async function POST(req: Request) {
         sub.metadata?.empresa_id,
       );
       if (empresaId) {
+        if (await empresaIsenta(service, empresaId)) break; // cortesia: Stripe não mexe
         const campos: AtualizacaoEmpresa = {
           plano: planoDaAssinatura(sub),
           stripe_subscription_id: sub.id,
@@ -123,7 +137,7 @@ export async function POST(req: Request) {
         typeof sub.customer === "string" ? sub.customer : sub.customer.id,
         sub.metadata?.empresa_id,
       );
-      if (empresaId) {
+      if (empresaId && !(await empresaIsenta(service, empresaId))) {
         await aplicar(service, empresaId, { status_assinatura: "cancelada" });
       }
       break;
@@ -152,7 +166,7 @@ export async function POST(req: Request) {
         typeof inv.customer === "string" ? inv.customer : inv.customer?.id,
         inv.metadata?.empresa_id,
       );
-      if (empresaId) {
+      if (empresaId && !(await empresaIsenta(service, empresaId))) {
         // Marca o começo da inadimplência só se ainda não estava marcada
         // (a régua conta os dias a partir daí).
         const { data: atual } = await service

@@ -27,22 +27,27 @@ export default async function LayoutPatrao({
   const sb = await criarClienteServidor();
   const { data: emp } = await sb
     .from("empresas")
-    .select("onboarding_completo, status_assinatura, inadimplente_desde")
+    .select("onboarding_completo, status_assinatura, inadimplente_desde, isento")
     .limit(1)
     .maybeSingle();
+
+  // Cortesia (PLAN-7 Fase 3): empresa isenta tem acesso total sem assinatura.
+  const isento = emp?.isento === true;
 
   // O onboarding e a escolha de plano são do DONO. O gerente nunca é mandado
   // pro /comecar (ele não pode onboardar — e isso evitaria um loop de redirect).
   if (ehPatrao && (!emp || !emp.onboarding_completo)) redirect("/comecar");
   // Sem acesso grátis (PLAN-2 Fase 4): status `pendente` = ainda não assinou →
-  // volta pro onboarding pra escolher o plano e pagar.
-  if (ehPatrao && emp?.status_assinatura === "pendente") redirect("/comecar");
+  // volta pro onboarding pra escolher o plano e pagar. A conta de cortesia pula
+  // essa barreira (não paga).
+  if (ehPatrao && !isento && emp?.status_assinatura === "pendente")
+    redirect("/comecar");
 
   // Para o patrão, `emp` já é garantida (redireciona acima); para o gerente,
   // caímos num default seguro se faltar algo (não deveria, mas evita quebrar).
   const status = (emp?.status_assinatura ?? "ativa") as StatusAssinatura;
-  const nivel = nivelAcesso(status, emp?.inadimplente_desde ?? null);
-  const aviso = avisoCobranca(status, emp?.inadimplente_desde ?? null);
+  const nivel = nivelAcesso(status, emp?.inadimplente_desde ?? null, undefined, isento);
+  const aviso = avisoCobranca(status, emp?.inadimplente_desde ?? null, undefined, isento);
 
   // O gerente usa as telas do patrão, mas o menu mostra "Gerente" (PLAN-5 Fase 6).
   const rotuloMenu = ehPatrao ? undefined : "Gerente";

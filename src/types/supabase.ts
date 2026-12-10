@@ -513,6 +513,7 @@ export type Database = {
           criado_em: string
           id: string
           inadimplente_desde: string | null
+          isento: boolean
           logo_path: string | null
           nome: string
           onboarding_completo: boolean
@@ -530,6 +531,7 @@ export type Database = {
           criado_em?: string
           id?: string
           inadimplente_desde?: string | null
+          isento?: boolean
           logo_path?: string | null
           nome: string
           onboarding_completo?: boolean
@@ -547,6 +549,7 @@ export type Database = {
           criado_em?: string
           id?: string
           inadimplente_desde?: string | null
+          isento?: boolean
           logo_path?: string | null
           nome?: string
           onboarding_completo?: boolean
