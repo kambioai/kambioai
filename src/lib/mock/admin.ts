@@ -48,7 +48,9 @@ export const mrrPorMesMock: PontoMrr[] = [
   { rotulo: "Nov", valorCentavos: 75930 },
 ];
 
-/** Frases que a IA não entendeu — alimentam o ajuste do vocabulário. */
+/** Frases que a IA não entendeu — alimentam o ajuste do vocabulário. Agora
+ * capturadas de verdade em `frases_nao_entendidas` (PLAN-7 F6); o tipo segue
+ * aqui porque a camada de dados do admin o reusa. */
 export interface FraseFalhou {
   id: string;
   empresa: string;
@@ -56,30 +58,6 @@ export interface FraseFalhou {
   motivo: string;
   diasAtras: number;
 }
-
-export const frasesFalharamMock: FraseFalhou[] = [
-  {
-    id: "ff-1",
-    empresa: "Troca Rápida Óleo",
-    frase: "Troquei o óleo do carro do seu Pedro",
-    motivo: "Placa não informada",
-    diasAtras: 0,
-  },
-  {
-    id: "ff-2",
-    empresa: "Mecânica Central",
-    frase: "Vendi umas peças aí pro cliente",
-    motivo: "Item fora do catálogo",
-    diasAtras: 1,
-  },
-  {
-    id: "ff-3",
-    empresa: "Estética Brilho",
-    frase: "Fiz aquele polimento completo, sabe?",
-    motivo: "Serviço não reconhecido",
-    diasAtras: 2,
-  },
-];
 
 export interface Chamado {
   id: string;

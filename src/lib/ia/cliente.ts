@@ -124,7 +124,10 @@ export type ResultadoIa =
   | { ok: true; dados: RespostaIa; uso: UsoIa }
   // `mostrarAoUsuario`: erro seguro pra exibir direto (ex.: "Não ouvi nada").
   // Sem isso, a rota mostra a mensagem genérica "Não entendi".
-  | { ok: false; erro: string; mostrarAoUsuario?: boolean };
+  // `transcricao`: a frase que a IA não entendeu (texto digitado ou transcrito
+  // pelo Whisper), presente só quando a INTERPRETAÇÃO falhou — a rota a captura
+  // em `frases_nao_entendidas` (PLAN-7 F6). Ausente em falha de captura de áudio.
+  | { ok: false; erro: string; mostrarAoUsuario?: boolean; transcricao?: string };
 
 function chave(): string {
   const k = process.env.GROQ_API_KEY;
@@ -256,23 +259,29 @@ async function interpretarTextoLLM(
   };
 }
 
-/** Repete SÓ a interpretação (nunca re-transcreve) uma vez (CLAUDE.md §6). */
+/** Repete SÓ a interpretação (nunca re-transcreve) uma vez (CLAUDE.md §6). Numa
+ * falha, carrega a `transcricao` (a frase que não foi entendida) pra rota
+ * capturar em `frases_nao_entendidas` (PLAN-7 F6). */
 async function interpretarComRetry(
   texto: string,
   prompt: string,
 ): Promise<ResultadoIa> {
-  try {
-    const r = await interpretarTextoLLM(texto, prompt);
-    if (r.ok) return r;
-    return await interpretarTextoLLM(texto, prompt);
-  } catch (e) {
+  const r = await (async (): Promise<ResultadoIa> => {
     try {
+      const r1 = await interpretarTextoLLM(texto, prompt);
+      if (r1.ok) return r1;
       return await interpretarTextoLLM(texto, prompt);
-    } catch (e2) {
-      console.error("[ia] exceção ao interpretar:", e2 ?? e);
-      return { ok: false, erro: "Falha ao chamar a IA." };
+    } catch (e) {
+      try {
+        return await interpretarTextoLLM(texto, prompt);
+      } catch (e2) {
+        console.error("[ia] exceção ao interpretar:", e2 ?? e);
+        return { ok: false, erro: "Falha ao chamar a IA." };
+      }
     }
-  }
+  })();
+  if (!r.ok) r.transcricao = texto;
+  return r;
 }
 
 /** Interpreta um áudio (base64) + prompt de contexto: Whisper → LLM. */

@@ -198,6 +198,8 @@ Fluxo completo (detalhe no PRD §"Pipeline de voz"):
 7. **Confirmar**: servidor grava OS + itens + baixa de estoque + auditoria em **uma transação**.
 8. **Registro de uso**: grava em `uso_ia` os **insumos** (`tokens_entrada`, `tokens_saida`, `segundos_audio`) — não o custo pronto. O `corrigido` vira `true` quando o usuário corrige algo no cartão (a rota `voz/recalcular` recebe o `usoIaId` e marca). O **custo em reais** é calculado no admin a partir dos agregados do mês (`custoCentavos` em `src/lib/ia/custo.ts`), arredondando **uma vez** sobre o total — guardar centavos por chamada zeraria o mês (fração de centavo por chamada). Preços do Groq ficam em constantes ajustáveis (`PRECOS_GROQ`).
 
+**Frases que a IA não entendeu (PLAN-7 Fase 6):** quando a **interpretação** falha (erro do LLM, JSON inválido, JSON fora do esquema **depois do retry**), a rota grava **transcrição + motivo + empresa + data** em `frases_nao_entendidas` (service role, best-effort — nunca bloqueia a resposta). Falha de **captura de áudio** (silêncio/mic mudo) **não entra** — não há frase. O `ResultadoIa` (falha) carrega `transcricao?` (`interpretarComRetry` preenche); o admin lê em **Uso da IA** só de **empresa real** (reusa `empresaReal`). Tabela com `empresa_id` + FK `on delete cascade`, **RLS ligada sem policy** + grant só pra `service_role` (igual a `cupons`). Migração **0040**.
+
 **Esquema da resposta da IA** (valide com Zod):
 
 ```ts

@@ -58,6 +58,21 @@ export async function POST(req: Request) {
     // vez de mascarar tudo como "não entendi" (era o que confundia o
     // funcionário no celular). Erros técnicos (JSON/schema) viram o genérico.
     console.error("[voz] IA falhou:", r.erro);
+    // Captura a frase que a IA não entendeu (PLAN-7 F6): só quando há
+    // transcrição — ou seja, quando a INTERPRETAÇÃO falhou (o áudio foi
+    // transcrito, ou o texto foi digitado). Falha de captura de áudio
+    // (silêncio/mic) não tem frase e não entra. O admin lê em "Uso da IA".
+    if (r.transcricao && r.transcricao.trim() !== "") {
+      try {
+        await criarClienteServico().from("frases_nao_entendidas").insert({
+          empresa_id: ctx.empresaId,
+          transcricao: r.transcricao.slice(0, 2000),
+          motivo: r.erro.slice(0, 500),
+        });
+      } catch {
+        // log best-effort; nunca bloqueia a resposta ao usuário
+      }
+    }
     return NextResponse.json(
       {
         erro: r.mostrarAoUsuario

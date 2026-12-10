@@ -601,6 +601,38 @@ export type Database = {
           },
         ]
       }
+      frases_nao_entendidas: {
+        Row: {
+          criado_em: string
+          empresa_id: string
+          id: string
+          motivo: string
+          transcricao: string
+        }
+        Insert: {
+          criado_em?: string
+          empresa_id: string
+          id?: string
+          motivo: string
+          transcricao: string
+        }
+        Update: {
+          criado_em?: string
+          empresa_id?: string
+          id?: string
+          motivo?: string
+          transcricao?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "frases_nao_entendidas_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lembretes: {
         Row: {
           criado_em: string
