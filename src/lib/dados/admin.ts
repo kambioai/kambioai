@@ -3,8 +3,8 @@ import "server-only";
 // Camada de dados do PAINEL ADMIN (Fase 13 — dados REAIS). O admin enxerga
 // várias empresas, então aqui usamos a SERVICE ROLE (fura a RLS) SEMPRE atrás da
 // checagem de admin — as telas que chamam estas funções já são gated pelo layout
-// do /admin (ehAdmin). Dinheiro em centavos. Dados da oficina em si só em modo
-// suporte (outra rota, registrada).
+// do /admin (ehAdmin). Dinheiro em centavos. O admin NÃO acessa os dados da
+// oficina em si (o modo suporte saiu na PLAN-7 F7; suporte é pelo WhatsApp).
 
 import { assentosPagos, mrrEmpresaCentavos, taxaCorrecao } from "@/lib/admin/metricas";
 import { custoCentavos } from "@/lib/ia/custo";
@@ -13,7 +13,6 @@ import type { Plano } from "@/lib/stripe/planos";
 import { PRECOS } from "@/lib/stripe/planos";
 import { criarClienteServico } from "@/lib/supabase/service";
 import type {
-  Chamado,
   Comunicado,
   Cupom,
   EmpresaAdmin,
@@ -384,26 +383,7 @@ export async function lerPlanosAdmin(): Promise<PlanosAdmin> {
   return { planos, cupons, precoFundadorCentavos: PRECO_FUNDADOR_CENTAVOS };
 }
 
-// ----- Suporte (chamados) -----
-export async function listarChamados(): Promise<Chamado[]> {
-  const svc = criarClienteServico();
-  const [{ data: chamados }, { data: empresas }] = await Promise.all([
-    svc
-      .from("chamados")
-      .select("id, empresa_id, assunto, status, prioridade, criado_em")
-      .order("criado_em", { ascending: false }),
-    svc.from("empresas").select("id, nome"),
-  ]);
-  const nomePorId = new Map((empresas ?? []).map((e) => [e.id, e.nome]));
-  return (chamados ?? []).map((c) => ({
-    id: c.id,
-    empresa: nomePorId.get(c.empresa_id) ?? "—",
-    assunto: c.assunto,
-    status: c.status as Chamado["status"],
-    prioridade: c.prioridade as Chamado["prioridade"],
-    diasAtras: diasDesde(c.criado_em),
-  }));
-}
+// Suporte/chamados REMOVIDOS na PLAN-7 Fase 7 (suporte 100% no WhatsApp).
 
 // ----- Comunicados -----
 export async function listarComunicados(): Promise<Comunicado[]> {
