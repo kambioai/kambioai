@@ -179,19 +179,12 @@ export async function buscarEmpresaAdmin(
 }
 
 // ----- Visão geral -----
-export interface ContagemStatus {
-  status: StatusAssinatura;
-  quantidade: number;
-}
-
 export interface VisaoGeralAdmin {
   mrrCentavos: number;
   custoIaMesCentavos: number;
   margemCentavos: number;
   totalEmpresas: number;
   ativas: number;
-  porStatus: ContagemStatus[];
-  emRisco: EmpresaAdmin[];
   mrrPorMes: PontoMrr[];
 }
 
@@ -233,35 +226,12 @@ export async function lerVisaoGeralAdmin(): Promise<VisaoGeralAdmin> {
     0,
   );
 
-  const ordem: StatusAssinatura[] = [
-    "ativa",
-    "teste",
-    "inadimplente",
-    "bloqueada",
-    "cancelada",
-  ];
-  const porStatus: ContagemStatus[] = ordem
-    .map((status) => ({
-      status,
-      quantidade: empresas.filter((e) => e.status === status).length,
-    }))
-    .filter((c) => c.quantidade > 0);
-
-  const emRisco = empresas.filter(
-    (e) =>
-      e.status === "inadimplente" ||
-      e.status === "bloqueada" ||
-      e.status === "teste",
-  );
-
   return {
     mrrCentavos,
     custoIaMesCentavos,
     margemCentavos: mrrCentavos - custoIaMesCentavos,
     totalEmpresas: empresas.length,
     ativas: empresas.filter((e) => e.status === "ativa").length,
-    porStatus,
-    emRisco,
     mrrPorMes: mrrPorMes(empresas),
   };
 }

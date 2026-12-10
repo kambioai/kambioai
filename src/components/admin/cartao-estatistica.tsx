@@ -22,7 +22,12 @@ export function CartaoEstatistica({
   return (
     <Cartao variante={variante}>
       <CartaoTitulo>{rotulo}</CartaoTitulo>
-      <p className="font-grotesk text-painel font-bold leading-tight">{valor}</p>
+      {/* text-3xl (não text-painel) + break-words para o número caber no cartão
+          no grid de 4 colunas; o [&>*] força o ValorReais filho a herdar este
+          tamanho, senão ele reimpõe 40px e estoura o quadro. */}
+      <p className="min-w-0 break-words font-grotesk text-3xl font-bold leading-tight [&>*]:!text-[length:inherit]">
+        {valor}
+      </p>
       {legenda ? (
         <p className={`mt-1 text-legenda ${corLegenda}`}>{legenda}</p>
       ) : null}
