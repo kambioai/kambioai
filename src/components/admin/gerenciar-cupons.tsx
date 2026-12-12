@@ -2,18 +2,22 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, X } from "lucide-react";
+import { Plus, Power, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Cartao } from "@/components/ui/cartao";
+import { ModalConfirmacao } from "@/components/ui/modal-confirmacao";
 import type { Cupom } from "@/lib/mock/admin";
 import type { DuracaoCupom, TipoDesconto } from "@/lib/stripe/cupons";
-import { criarCupom, desativarCupom } from "@/server/admin";
+import { ativarCupom, criarCupom, desativarCupom, excluirCupom } from "@/server/admin";
 
 const inputCls =
   "h-12 w-full rounded-xl border border-linha bg-superficie px-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal";
 
-/** Cria cupons de verdade (Stripe) e desativa os existentes (PLAN-6 Fase 7). */
+/**
+ * Cria cupons de verdade (Stripe), liga/desliga os existentes e exclui de vez
+ * (com confirmação). PLAN-6 Fase 7.
+ */
 export function GerenciarCupons({ cupons }: { cupons: Cupom[] }) {
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
@@ -27,7 +31,8 @@ export function GerenciarCupons({ cupons }: { cupons: Cupom[] }) {
   const [validade, setValidade] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [desativando, setDesativando] = useState<string | null>(null);
+  const [processando, setProcessando] = useState<string | null>(null);
+  const [confirmarExcluir, setConfirmarExcluir] = useState<Cupom | null>(null);
 
   function limpar() {
     setCodigo("");
@@ -64,11 +69,28 @@ export function GerenciarCupons({ cupons }: { cupons: Cupom[] }) {
     router.refresh();
   }
 
-  async function desativar(id: string) {
-    setDesativando(id);
-    const r = await desativarCupom(id);
-    setDesativando(null);
-    if (r.ok) router.refresh();
+  async function alternar(c: Cupom) {
+    setProcessando(c.id);
+    try {
+      const r = c.ativo ? await desativarCupom(c.id) : await ativarCupom(c.id);
+      if (r.ok) router.refresh();
+    } finally {
+      setProcessando(null);
+    }
+  }
+
+  async function confirmarExclusao() {
+    if (!confirmarExcluir) return;
+    setProcessando(confirmarExcluir.id);
+    try {
+      const r = await excluirCupom(confirmarExcluir.id);
+      if (r.ok) {
+        setConfirmarExcluir(null);
+        router.refresh();
+      }
+    } finally {
+      setProcessando(null);
+    }
   }
 
   const podeSalvar =
@@ -265,7 +287,20 @@ export function GerenciarCupons({ cupons }: { cupons: Cupom[] }) {
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-linha bg-superficie p-4"
           >
             <div>
-              <p className="font-grotesk font-bold text-principal">{c.codigo}</p>
+              <div className="flex items-center gap-2">
+                <p className="font-grotesk font-bold text-principal">
+                  {c.codigo}
+                </p>
+                <span
+                  className={
+                    c.ativo
+                      ? "rounded-full bg-confirmado/10 px-2 py-0.5 text-[11px] font-medium text-confirmado"
+                      : "rounded-full bg-linha px-2 py-0.5 text-[11px] font-medium text-texto-secundario"
+                  }
+                >
+                  {c.ativo ? "Ativo" : "Desativado"}
+                </span>
+              </div>
               <p className="text-legenda text-texto-secundario">
                 {c.desconto} · {c.descricao}
               </p>
@@ -275,25 +310,53 @@ export function GerenciarCupons({ cupons }: { cupons: Cupom[] }) {
                 <p>{c.usos} usos</p>
                 <p>Validade: {c.validade}</p>
               </div>
-              <Button
-                variant="secundario"
-                size="sm"
-                onClick={() => desativar(c.id)}
-                disabled={desativando === c.id}
-                aria-label={`Desativar cupom ${c.codigo}`}
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-                {desativando === c.id ? "..." : "Desativar"}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secundario"
+                  size="sm"
+                  onClick={() => alternar(c)}
+                  disabled={processando === c.id}
+                  aria-label={`${c.ativo ? "Desativar" : "Ativar"} cupom ${c.codigo}`}
+                >
+                  <Power className="h-4 w-4" aria-hidden="true" />
+                  {processando === c.id ? "..." : c.ativo ? "Desativar" : "Ativar"}
+                </Button>
+                <Button
+                  variant="secundario"
+                  size="sm"
+                  onClick={() => setConfirmarExcluir(c)}
+                  disabled={processando === c.id}
+                  aria-label={`Excluir cupom ${c.codigo}`}
+                  className="text-erro hover:text-erro"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  Excluir
+                </Button>
+              </div>
             </div>
           </li>
         ))}
         {cupons.length === 0 ? (
           <li className="rounded-xl border border-linha bg-superficie p-4 text-legenda text-texto-secundario">
-            Nenhum cupom ativo. Crie um para dar desconto às primeiras oficinas.
+            Nenhum cupom criado. Crie um para dar desconto às primeiras oficinas.
           </li>
         ) : null}
       </ul>
+
+      <ModalConfirmacao
+        aberto={confirmarExcluir !== null}
+        titulo="Excluir cupom"
+        mensagem={
+          confirmarExcluir
+            ? `O cupom ${confirmarExcluir.codigo} vai sumir da lista e parar de valer no checkout. Quem já tem o desconto numa assinatura não é afetado. Essa ação não tem volta.`
+            : ""
+        }
+        textoConfirmar="Excluir"
+        perigo
+        ocupado={processando !== null && processando === confirmarExcluir?.id}
+        onConfirmar={confirmarExclusao}
+        onCancelar={() => setConfirmarExcluir(null)}
+      />
     </div>
   );
 }

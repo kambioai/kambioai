@@ -15,6 +15,15 @@ if (!chave) {
   process.exit(1);
 }
 
+// Avisa em que mundo você está (teste x live são separados no Stripe). Evita
+// criar os produtos na conta errada por engano no go-live (PLAN-7 Fase 10).
+const modo = chave.startsWith("sk_live_")
+  ? "LIVE (ao vivo — dinheiro de verdade)"
+  : chave.startsWith("sk_test_")
+    ? "TESTE (cartao 4242, nada e cobrado)"
+    : "DESCONHECIDO (a chave nao comeca com sk_test_ nem sk_live_)";
+console.log(`Modo do Stripe: ${modo}\n`);
+
 const stripe = new Stripe(chave);
 
 const PLANOS = [

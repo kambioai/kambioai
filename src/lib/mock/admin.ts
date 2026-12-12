@@ -84,6 +84,8 @@ export interface Cupom {
   desconto: string;
   usos: number;
   validade: string;
+  /** Cupom ligado (vale no checkout) ou desligado. */
+  ativo: boolean;
 }
 
 export const cuponsMock: Cupom[] = [
@@ -94,6 +96,7 @@ export const cuponsMock: Cupom[] = [
     desconto: "50% por 3 meses",
     usos: 8,
     validade: "31/12/2026",
+    ativo: true,
   },
   {
     id: "cupom-mock-2",
@@ -102,6 +105,7 @@ export const cuponsMock: Cupom[] = [
     desconto: "100% no 1º mês",
     usos: 3,
     validade: "Sem validade",
+    ativo: true,
   },
 ];
 
