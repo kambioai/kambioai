@@ -138,9 +138,8 @@ export async function criarConvite(
     });
   }
 
-  // O convite já conta como "vaga": ajusta a assinatura (Básico↔PRO e extras).
-  await sincronizarAssinaturaFuncionarios(empresaId);
-
+  // Convidar NÃO cobra nada: o assento extra só é cobrado quando a pessoa ACEITA
+  // o convite e finaliza o cadastro (ver api/convite/aceitar).
   return { ok: true, token };
 }
 
@@ -150,18 +149,11 @@ export async function cancelarConvite(id: string): Promise<Resultado> {
     return { ok: false, erro: "Convite inválido." };
 
   const sb = await criarClienteServidor();
-  const { data: conv } = await sb
-    .from("convites")
-    .select("empresa_id")
-    .eq("id", id)
-    .maybeSingle();
   const { error } = await sb.from("convites").delete().eq("id", id).eq("usado", false);
   if (error) return { ok: false, erro: "Não consegui cancelar o convite." };
 
-  // Cancelar o convite libera a vaga: baixa a assinatura.
-  if (conv?.empresa_id) {
-    await sincronizarAssinaturaFuncionarios(conv.empresa_id);
-  }
+  // Nada a cobrar/creditar: convite pendente não conta assento (a cobrança é no
+  // aceite). Não mexe na assinatura.
   return { ok: true };
 }
 
@@ -185,9 +177,15 @@ export async function definirAtivoFuncionario(
     .maybeSingle();
   if (error) return { ok: false, erro: "Não consegui atualizar o funcionário." };
 
-  // Ativar/desativar muda a conta da assinatura (Básico↔PRO e adicionais).
+  // Ajusta a quantidade de adicionais na assinatura. REATIVAR (ativo=true) é um
+  // aumento: cobra o extra na hora — se o cartão não passar, DESFAZ a reativação
+  // e devolve o erro (não deixa o acesso voltar sem pagar). DESATIVAR só credita.
   if (atualizado?.empresa_id) {
-    await sincronizarAssinaturaFuncionarios(atualizado.empresa_id);
+    const sync = await sincronizarAssinaturaFuncionarios(atualizado.empresa_id);
+    if (ativo && !sync.ok) {
+      await sb.from("membros").update({ ativo: false }).eq("id", membroId);
+      return { ok: false, erro: sync.erro };
+    }
   }
   return { ok: true };
 }

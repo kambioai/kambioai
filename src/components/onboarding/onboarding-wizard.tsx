@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Check, Plus, Trash2, UserPlus } from "lucide-react";
+import { ArrowLeft, Check, Plus, Trash2 } from "lucide-react";
 
 import { BaixarAppOnboarding } from "@/components/pwa/baixar-app-onboarding";
 import { Button } from "@/components/ui/button";
@@ -11,15 +11,8 @@ import { segmentoLivreValido } from "@/lib/onboarding/segmento";
 import { rotuloSegmento } from "@/lib/rotulos";
 import { criarEmpresa, salvarConfiguracaoInicial } from "@/server/onboarding";
 import { atualizarParaPro, criarAssinatura } from "@/server/assinatura";
-import { criarConvite } from "@/server/equipe";
 import { PRECOS, type Plano } from "@/lib/stripe/planos";
 import type { Segmento } from "@/types";
-
-interface FuncionarioEditavel {
-  chave: string;
-  nome: string;
-  email: string;
-}
 
 interface ItemEditavel {
   chave: string;
@@ -51,7 +44,6 @@ const PASSOS = [
 
 const SEGMENTOS = Object.keys(rotuloSegmento) as Segmento[];
 const MAX_PARCELAS = 12;
-const INCLUSOS_PRO = 2; // funcionários inclusos no PRO
 
 let contador = 0;
 const novaChave = () => `k${contador++}`;
@@ -93,9 +85,10 @@ export function OnboardingWizard({
   });
 
   // Passo 5 — equipe. `planoLocal` pode virar "pro" se o patrão fizer upgrade.
+  // Esta tela é só INFORMATIVA: o convite da equipe acontece na tela Equipe do
+  // app, nunca aqui (evita a confusão de proração no meio do onboarding).
   const [planoLocal, setPlanoLocal] = useState<Plano>(plano);
-  const [funcionarios, setFuncionarios] = useState<FuncionarioEditavel[]>([]);
-  const [equipeMsg, setEquipeMsg] = useState<string | null>(null);
+  const [upgradeFeito, setUpgradeFeito] = useState(false);
 
   // Passo 7 — baixar o app (obrigatório). Só libera o "Salvar" quando instalado.
   const [appPronto, setAppPronto] = useState(false);
@@ -270,60 +263,26 @@ export function OnboardingWizard({
     }
   }
 
-  // ----- passo 5: equipe -----
+  // ----- passo 5: equipe (só informativo) -----
+  // O upgrade pro PRO cobra a diferença NA HORA (always_invoice no servidor). Se
+  // o cartão não passar, mostra o erro e mantém o Básico.
   async function fazerUpgradePro() {
     setErro(null);
     setOcupado(true);
-    const r = await atualizarParaPro();
-    setOcupado(false);
-    if (!r.ok) {
-      setErro(r.erro);
-      return;
+    try {
+      const r = await atualizarParaPro();
+      if (!r.ok) {
+        setErro(r.erro);
+        setOcupado(false);
+        return;
+      }
+      setPlanoLocal("pro");
+      setUpgradeFeito(true);
+      setOcupado(false);
+    } catch {
+      setErro("Não consegui concluir o upgrade. Tente de novo.");
+      setOcupado(false);
     }
-    setPlanoLocal("pro");
-  }
-
-  function adicionarFuncionario() {
-    setFuncionarios((l) => [
-      ...l,
-      { chave: novaChave(), nome: "", email: "" },
-    ]);
-  }
-  function atualizarFuncionario(
-    chave: string,
-    campo: "nome" | "email",
-    valor: string,
-  ) {
-    setFuncionarios((l) =>
-      l.map((f) => (f.chave === chave ? { ...f, [campo]: valor } : f)),
-    );
-  }
-  function removerFuncionario(chave: string) {
-    setFuncionarios((l) => l.filter((f) => f.chave !== chave));
-  }
-
-  const funcsPreenchidos = funcionarios.filter((f) => f.nome.trim() !== "");
-  const extras = Math.max(0, funcsPreenchidos.length - INCLUSOS_PRO);
-
-  async function concluirEquipe() {
-    setErro(null);
-    setOcupado(true);
-    let enviados = 0;
-    for (const f of funcsPreenchidos) {
-      const r = await criarConvite({ nome: f.nome.trim(), email: f.email.trim() });
-      if (r.ok) enviados += 1;
-    }
-    setOcupado(false);
-    if (funcsPreenchidos.length > 0 && enviados === 0) {
-      setErro("Não consegui enviar os convites. Tente de novo.");
-      return;
-    }
-    setEquipeMsg(
-      enviados > 0
-        ? `${enviados} convite(s) enviado(s). Quando aceitarem, entram na sua equipe.`
-        : null,
-    );
-    setPasso(6); // vai para a primeira venda
   }
 
   const produtos = itens.filter((i) => i.tipo === "produto");
@@ -744,87 +703,42 @@ export function OnboardingWizard({
                 onClick={fazerUpgradePro}
                 disabled={ocupado}
               >
-                {ocupado ? "Atualizando..." : "Assine o PRO para liberar"}
+                {ocupado ? "Cobrando o upgrade..." : "Assinar o PRO agora"}
               </Button>
+              <p className="mt-2 text-legenda text-texto-secundario">
+                A diferença proporcional entra no seu cartão na hora.
+              </p>
             </div>
             <p className="text-legenda text-texto-secundario">
-              Você também pode pular e convidar a equipe depois pela tela Equipe.
+              Prefere seguir sozinho? Toque em “Continuar” — dá pra assinar o PRO
+              e convidar a equipe depois, na tela Equipe do app.
             </p>
           </div>
         ) : (
           <div className="space-y-4">
-            <p className="text-corpo text-texto-secundario">
-              Seu plano PRO inclui{" "}
-              <strong className="text-texto">2 funcionários</strong>. A partir do
-              3º, cada um custa R$ 29,90/mês.
-            </p>
-            <Button
-              variant="secundario"
-              size="sm"
-              onClick={adicionarFuncionario}
-            >
-              <UserPlus className="h-4 w-4" aria-hidden="true" />
-              Adicionar funcionário
-            </Button>
-            <ul className="space-y-3">
-              {funcionarios.map((f, i) => (
-                <li
-                  key={f.chave}
-                  className="space-y-2 rounded-2xl border border-linha bg-superficie p-4"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-legenda font-medium text-texto">
-                      Funcionário {i + 1}
-                      {i < INCLUSOS_PRO ? " — incluso no plano" : ""}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => removerFuncionario(f.chave)}
-                      aria-label="Remover funcionário"
-                      className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-texto-secundario outline-none hover:bg-fundo hover:text-erro focus-visible:ring-2 focus-visible:ring-principal"
-                    >
-                      <Trash2 className="h-5 w-5" aria-hidden="true" />
-                    </button>
-                  </div>
-                  <input
-                    value={f.nome}
-                    onChange={(e) =>
-                      atualizarFuncionario(f.chave, "nome", e.target.value)
-                    }
-                    placeholder="Nome do funcionário"
-                    aria-label="Nome do funcionário"
-                    className="h-12 w-full rounded-xl border border-linha bg-superficie px-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal"
-                  />
-                  <input
-                    value={f.email}
-                    onChange={(e) =>
-                      atualizarFuncionario(f.chave, "email", e.target.value)
-                    }
-                    type="email"
-                    placeholder="E-mail (pra enviar o convite)"
-                    aria-label="E-mail do funcionário"
-                    className="h-12 w-full rounded-xl border border-linha bg-superficie px-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal"
-                  />
-                  {i >= INCLUSOS_PRO ? (
-                    <p className="text-legenda text-atencao">
-                      Investimento por funcionário: R$ 29,90/mês
-                    </p>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-            {extras > 0 ? (
-              <p className="text-legenda text-texto-secundario">
-                {extras} funcionário(s) além dos 2 inclusos:{" "}
-                <strong className="text-texto">
-                  + {(extras * (PRECOS.funcionarioAdicional / 100))
-                    .toFixed(2)
-                    .replace(".", ",")}{" "}
-                  por mês
-                </strong>{" "}
-                — já entra na sua assinatura ao enviar o convite.
+            {upgradeFeito ? (
+              <p className="rounded-xl bg-confirmado/10 px-3 py-2 text-legenda text-confirmado">
+                Upgrade pro PRO feito e cobrado. Agora é só concluir e montar sua
+                equipe na tela Equipe.
               </p>
             ) : null}
+            <div className="rounded-2xl border border-linha bg-fundo p-4">
+              <p className="font-grotesk font-bold text-principal">
+                Sua equipe entra pela tela Equipe
+              </p>
+              <p className="mt-1 text-corpo text-texto-secundario">
+                Seu PRO inclui{" "}
+                <strong className="text-texto">2 funcionários</strong>. Do 3º em
+                diante, cada um custa R$ 29,90/mês — cobrado só quando a pessoa
+                aceita o convite e finaliza o cadastro.
+              </p>
+              <p className="mt-2 text-corpo text-texto-secundario">
+                Depois de concluir, abra a tela <strong>Equipe</strong> no app pra
+                convidar por link ou e-mail, promover a gerente, ativar/desativar
+                e remover. Por aqui a gente não convida ninguém — é tudo lá, num
+                lugar só.
+              </p>
+            </div>
           </div>
         )
       ) : null}
@@ -832,11 +746,6 @@ export function OnboardingWizard({
       {/* Passo 6 — primeira venda */}
       {passo === 6 ? (
         <div className="flex flex-col items-center gap-5 text-center">
-          {equipeMsg ? (
-            <p className="w-full rounded-xl bg-confirmado/10 px-3 py-2 text-legenda text-confirmado">
-              {equipeMsg}
-            </p>
-          ) : null}
           <p className="max-w-sm text-corpo text-texto-secundario">
             Quase lá! Falta só um passo: instalar o app no seu celular pra
             receber os avisos. Toque em “Continuar”.
@@ -869,18 +778,6 @@ export function OnboardingWizard({
               Fazer depois
             </Button>
           ) : null}
-          {passo === 5 ? (
-            <Button
-              variant="secundario"
-              onClick={() => {
-                setEquipeMsg(null);
-                setPasso(6);
-              }}
-              disabled={ocupado}
-            >
-              Pular
-            </Button>
-          ) : null}
 
           {passo === 0 ? (
             <Button onClick={concluirEmpresa} disabled={ocupado}>
@@ -903,13 +800,8 @@ export function OnboardingWizard({
               Continuar
             </Button>
           ) : passo === 5 ? (
-            <Button
-              onClick={() =>
-                planoLocal === "pro" ? concluirEquipe() : setPasso(6)
-              }
-              disabled={ocupado}
-            >
-              {ocupado ? "Enviando..." : "Continuar"}
+            <Button onClick={() => setPasso(6)} disabled={ocupado}>
+              Continuar
             </Button>
           ) : passo === 6 ? (
             <Button onClick={() => setPasso(7)} disabled={ocupado}>
