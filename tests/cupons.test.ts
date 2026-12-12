@@ -17,6 +17,12 @@ describe("cupons: helpers puros", () => {
     expect(normalizarCodigo(" fund ador ")).toBe("FUNDADOR");
   });
 
+  it("tira acentos e caracteres que o Stripe não aceita no código", () => {
+    // O Stripe só aceita A–Z e 0–9 no promotion code.
+    expect(normalizarCodigo("DEGRAÇA")).toBe("DEGRACA");
+    expect(normalizarCodigo("promoção 50!")).toBe("PROMOCAO50");
+  });
+
   it("monta coupon de percentual com duração 'só o 1º mês'", () => {
     const p = montarParamsCupom({
       codigo: "fundador",

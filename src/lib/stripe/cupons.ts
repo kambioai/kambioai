@@ -32,9 +32,17 @@ export interface ParamsCupomStripe {
   expiresAt?: number;
 }
 
-/** Normaliza o código: sem espaços, maiúsculas (o Stripe casa exato). */
+/**
+ * Normaliza o código do cupom: tira acentos (Ç→C, Á→A), põe em MAIÚSCULAS e
+ * remove tudo que não for letra ou número. O Stripe só aceita promotion codes
+ * alfanuméricos (A–Z e 0–9) — "DEGRAÇA" vira "DEGRACA", senão o Stripe recusa.
+ */
 export function normalizarCodigo(codigo: string): string {
-  return codigo.trim().toUpperCase().replace(/\s+/g, "");
+  return codigo
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "") // remove os acentos decompostos
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
 }
 
 /**
