@@ -474,6 +474,7 @@ export type Database = {
       empresas: {
         Row: {
           atualizado_em: string
+          cancelada_em: string | null
           cidade: string | null
           criado_em: string
           id: string
@@ -492,6 +493,7 @@ export type Database = {
         }
         Insert: {
           atualizado_em?: string
+          cancelada_em?: string | null
           cidade?: string | null
           criado_em?: string
           id?: string
@@ -510,6 +512,7 @@ export type Database = {
         }
         Update: {
           atualizado_em?: string
+          cancelada_em?: string | null
           cidade?: string | null
           criado_em?: string
           id?: string

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   assentosPagos,
   mrrEmpresaCentavos,
+  taxaChurn,
   taxaCorrecao,
 } from "@/lib/admin/metricas";
 import { PRECOS } from "@/lib/stripe/planos";
@@ -63,5 +64,20 @@ describe("taxa de correção", () => {
   });
   it("é corrigidas / total", () => {
     expect(taxaCorrecao(1, 4)).toBe(0.25);
+  });
+});
+
+describe("taxa de churn", () => {
+  it("é 0 quando não há base (ninguém ativo no começo do mês)", () => {
+    expect(taxaChurn(0, 0)).toBe(0);
+  });
+  it("é 0 quando ninguém cancelou", () => {
+    expect(taxaChurn(0, 10)).toBe(0);
+  });
+  it("cancelados ÷ (ativos agora + cancelados no mês)", () => {
+    // 1 cancelou, 9 seguem ativos → base 10 → 10%.
+    expect(taxaChurn(1, 9)).toBeCloseTo(0.1, 5);
+    // 2 cancelaram, 2 ativos → base 4 → 50%.
+    expect(taxaChurn(2, 2)).toBe(0.5);
   });
 });

@@ -6,7 +6,12 @@ import "server-only";
 // do /admin (ehAdmin). Dinheiro em centavos. O admin NÃO acessa os dados da
 // oficina em si (o modo suporte saiu na PLAN-7 F7; suporte é pelo WhatsApp).
 
-import { assentosPagos, mrrEmpresaCentavos, taxaCorrecao } from "@/lib/admin/metricas";
+import {
+  assentosPagos,
+  mrrEmpresaCentavos,
+  taxaChurn,
+  taxaCorrecao,
+} from "@/lib/admin/metricas";
 import { custoCentavos } from "@/lib/ia/custo";
 import { rotuloDesconto, type DuracaoCupom } from "@/lib/stripe/cupons";
 import type { Plano } from "@/lib/stripe/planos";
@@ -57,6 +62,8 @@ interface AgregadoEmpresa extends EmpresaAdmin {
   temPatrao: boolean;
   /** Já passou pelo checkout do Stripe (tem customer). Filtro PLAN-7 Fase 5. */
   temStripe: boolean;
+  /** Quando a assinatura foi cancelada (webhook Stripe). Base do churn. */
+  canceladaEmISO: string | null;
 }
 
 /**
@@ -65,6 +72,16 @@ interface AgregadoEmpresa extends EmpresaAdmin {
  */
 function empresaReal(e: AgregadoEmpresa): boolean {
   return e.temPatrao && (e.temStripe || e.isento);
+}
+
+/**
+ * Empresa CLIENTE pagante, base das métricas de negócio (MRR, churn, margem):
+ * tem dono, passou pelo Stripe e NÃO é isenta (cortesia/demo). Assim a conta de
+ * cortesia e as órfãs nunca inflam a receita nem o churn — o painel só reflete
+ * cliente de verdade.
+ */
+function empresaCliente(e: AgregadoEmpresa): boolean {
+  return e.temPatrao && e.temStripe && !e.isento;
 }
 
 /**
@@ -80,7 +97,7 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
       svc
         .from("empresas")
         .select(
-          "id, nome, segmento, segmento_livre, cidade, plano, status_assinatura, inadimplente_desde, isento, stripe_customer_id, criado_em",
+          "id, nome, segmento, segmento_livre, cidade, plano, status_assinatura, inadimplente_desde, isento, stripe_customer_id, criado_em, cancelada_em",
         )
         .order("criado_em"),
       svc
@@ -181,6 +198,7 @@ async function carregarEmpresas(): Promise<AgregadoEmpresa[]> {
       planoChave,
       temPatrao: patraoSet.has(e.id),
       temStripe: e.stripe_customer_id != null,
+      canceladaEmISO: e.cancelada_em ?? null,
     };
   });
 }
@@ -207,6 +225,10 @@ export interface VisaoGeralAdmin {
   totalEmpresas: number;
   ativas: number;
   mrrPorMes: PontoMrr[];
+  /** Taxa de churn do mês (0..1) — ver taxaChurn em src/lib/admin/metricas.ts. */
+  churn: number;
+  /** Quantos clientes cancelaram no mês corrente (numerador do churn). */
+  canceladosNoMes: number;
 }
 
 const fmtMes = new Intl.DateTimeFormat("pt-BR", {
@@ -239,21 +261,32 @@ function mrrPorMes(empresas: AgregadoEmpresa[]): PontoMrr[] {
 
 export async function lerVisaoGeralAdmin(): Promise<VisaoGeralAdmin> {
   const empresas = await carregarEmpresas();
-  const mrrCentavos = empresas
-    .filter((e) => e.status === "ativa")
-    .reduce((s, e) => s + e.mrrCentavos, 0);
-  const custoIaMesCentavos = empresas.reduce(
+  // Só clientes pagantes (fora conta isenta/cortesia e órfãs): a receita, a
+  // margem e o churn nunca inflam com a demo nem com sobras de contas removidas.
+  const clientes = empresas.filter(empresaCliente);
+  const ativas = clientes.filter((e) => e.status === "ativa");
+  const mrrCentavos = ativas.reduce((s, e) => s + e.mrrCentavos, 0);
+  const custoIaMesCentavos = clientes.reduce(
     (s, e) => s + e.custoIaMesCentavos,
     0,
   );
+
+  // Churn do mês: clientes com cancelamento (cancelada_em) dentro do mês corrente.
+  const inicioMesMs = Date.parse(inicioDoMesISO());
+  const canceladosNoMes = clientes.filter(
+    (e) =>
+      e.canceladaEmISO != null && Date.parse(e.canceladaEmISO) >= inicioMesMs,
+  ).length;
 
   return {
     mrrCentavos,
     custoIaMesCentavos,
     margemCentavos: mrrCentavos - custoIaMesCentavos,
-    totalEmpresas: empresas.length,
-    ativas: empresas.filter((e) => e.status === "ativa").length,
-    mrrPorMes: mrrPorMes(empresas),
+    totalEmpresas: clientes.length,
+    ativas: ativas.length,
+    mrrPorMes: mrrPorMes(clientes),
+    churn: taxaChurn(canceladosNoMes, ativas.length),
+    canceladosNoMes,
   };
 }
 
