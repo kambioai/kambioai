@@ -85,21 +85,6 @@ export async function criarAssinatura(opcoes?: {
     return { ok: false, erro: "Pagamento indisponível no momento." };
   }
 
-  // Garante um cliente no Stripe para a empresa.
-  let customerId = emp.stripe_customer_id;
-  if (!customerId) {
-    const customer = await stripe.customers.create({
-      name: emp.nome,
-      email: user?.email ?? undefined,
-      metadata: { empresa_id: emp.id },
-    });
-    customerId = customer.id;
-    await criarClienteServico()
-      .from("empresas")
-      .update({ stripe_customer_id: customerId })
-      .eq("id", emp.id);
-  }
-
   // No onboarding o patrão ESCOLHE o plano (Básico/PRO). Fora dele, deriva do
   // nº de funcionários ativos.
   const itens = opcoes?.plano
@@ -111,26 +96,57 @@ export async function criarAssinatura(opcoes?: {
 
   const url = await baseUrl();
   const retorno = opcoes?.retorno ?? "/patrao/conta";
-  // Assinatura é só cartão (Stripe BR não faz Pix recorrente). Em modo
-  // subscription o Checkout já usa cartão; os métodos ativos vêm do Dashboard.
-  const sessao = await stripe.checkout.sessions.create({
-    mode: "subscription",
-    customer: customerId,
-    line_items: itens,
-    // Mostra o campo "Código promocional" no checkout — o cliente digita o
-    // cupom que o admin criou (PLAN-6 Fase 7). Aceita qualquer promotion code
-    // ativo do Stripe; o desconto é aplicado conforme a duração do cupom.
-    allow_promotion_codes: true,
-    // O `session_id` permite confirmar o pagamento no retorno (o webhook pode
-    // chegar depois do redirect).
-    success_url: `${url}${retorno}?assinatura=ok&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${url}${retorno}?assinatura=cancelada`,
-    metadata: { empresa_id: emp.id },
-    subscription_data: { metadata: { empresa_id: emp.id } },
-  });
 
-  if (!sessao.url) return { ok: false, erro: "Não consegui abrir o pagamento." };
-  return { ok: true, url: sessao.url };
+  // As chamadas ao Stripe (criar cliente + abrir Checkout) ficam num try: se
+  // qualquer uma falhar (ex.: PRICE ID errado na config, chave inválida), a
+  // ação RETORNA um erro amigável em vez de estourar — senão o botão do app
+  // fica preso em "Abrindo..." pra sempre, sem explicação.
+  let checkoutUrl: string | null;
+  try {
+    // Garante um cliente no Stripe para a empresa.
+    let customerId = emp.stripe_customer_id;
+    if (!customerId) {
+      const customer = await stripe.customers.create({
+        name: emp.nome,
+        email: user?.email ?? undefined,
+        metadata: { empresa_id: emp.id },
+      });
+      customerId = customer.id;
+      await criarClienteServico()
+        .from("empresas")
+        .update({ stripe_customer_id: customerId })
+        .eq("id", emp.id);
+    }
+
+    // Assinatura é só cartão (Stripe BR não faz Pix recorrente). Em modo
+    // subscription o Checkout já usa cartão; os métodos ativos vêm do Dashboard.
+    const sessao = await stripe.checkout.sessions.create({
+      mode: "subscription",
+      customer: customerId,
+      line_items: itens,
+      // Mostra o campo "Código promocional" no checkout — o cliente digita o
+      // cupom que o admin criou (PLAN-6 Fase 7). Aceita qualquer promotion code
+      // ativo do Stripe; o desconto é aplicado conforme a duração do cupom.
+      allow_promotion_codes: true,
+      // O `session_id` permite confirmar o pagamento no retorno (o webhook pode
+      // chegar depois do redirect).
+      success_url: `${url}${retorno}?assinatura=ok&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${url}${retorno}?assinatura=cancelada`,
+      metadata: { empresa_id: emp.id },
+      subscription_data: { metadata: { empresa_id: emp.id } },
+    });
+    checkoutUrl = sessao.url;
+  } catch (err) {
+    console.error("criarAssinatura: falha ao abrir o Checkout do Stripe", err);
+    return {
+      ok: false,
+      erro:
+        "Não consegui abrir o pagamento. Confira a configuração dos planos no Stripe e tente de novo.",
+    };
+  }
+
+  if (!checkoutUrl) return { ok: false, erro: "Não consegui abrir o pagamento." };
+  return { ok: true, url: checkoutUrl };
 }
 
 /**
