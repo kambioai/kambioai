@@ -30,3 +30,18 @@ export function mrrEmpresaCentavos(
 export function taxaCorrecao(corrigidas: number, total: number): number {
   return total > 0 ? corrigidas / total : 0;
 }
+
+/**
+ * Taxa de churn mensal (0..1): clientes que CANCELARAM no mês ÷ clientes que
+ * estavam ATIVOS no começo do mês. Como não guardamos um retrato do começo do
+ * mês, aproximamos "ativos no começo" por (ativos agora + cancelados no mês) —
+ * quem cancelou no mês estava ativo no início dele. Sem base (ninguém ativo no
+ * começo do mês), é 0. É vinculada à Stripe: o cancelamento é gravado pelo
+ * webhook (`customer.subscription.deleted` → `empresas.cancelada_em`), então só
+ * conta cancelamento REAL confirmado pela Stripe. Conta só clientes pagantes
+ * (fora conta isenta/cortesia e órfãs — filtro feito em lerVisaoGeralAdmin).
+ */
+export function taxaChurn(canceladosNoMes: number, ativosAgora: number): number {
+  const baseInicioMes = ativosAgora + canceladosNoMes;
+  return baseInicioMes > 0 ? canceladosNoMes / baseInicioMes : 0;
+}

@@ -99,6 +99,7 @@ export async function POST(req: Request) {
           stripe_customer_id:
             typeof sub.customer === "string" ? sub.customer : sub.customer.id,
           inadimplente_desde: null,
+          cancelada_em: null,
         });
       }
       break;
@@ -121,10 +122,12 @@ export async function POST(req: Request) {
         if (sub.status === "active" || sub.status === "trialing") {
           campos.status_assinatura = "ativa";
           campos.inadimplente_desde = null;
+          campos.cancelada_em = null; // reativou: limpa o churn
         } else if (sub.status === "past_due" || sub.status === "unpaid") {
           campos.status_assinatura = "inadimplente";
         } else if (sub.status === "canceled") {
           campos.status_assinatura = "cancelada";
+          campos.cancelada_em = new Date().toISOString(); // base do churn
         }
         await aplicar(service, empresaId, campos);
       }
@@ -139,7 +142,10 @@ export async function POST(req: Request) {
         sub.metadata?.empresa_id,
       );
       if (empresaId && !(await empresaIsenta(service, empresaId))) {
-        await aplicar(service, empresaId, { status_assinatura: "cancelada" });
+        await aplicar(service, empresaId, {
+          status_assinatura: "cancelada",
+          cancelada_em: new Date().toISOString(), // base do churn do admin
+        });
       }
       break;
     }
@@ -155,6 +161,7 @@ export async function POST(req: Request) {
         await aplicar(service, empresaId, {
           status_assinatura: "ativa",
           inadimplente_desde: null,
+          cancelada_em: null,
         });
       }
       break;
