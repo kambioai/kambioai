@@ -369,10 +369,14 @@ export async function sincronizarAssinaturaFuncionarios(
   const service = criarClienteServico();
   const { data: emp } = await service
     .from("empresas")
-    .select("id, stripe_subscription_id")
+    .select("id, stripe_subscription_id, isento")
     .eq("id", empresaId)
     .maybeSingle();
   if (!emp?.stripe_subscription_id) return;
+  // Conta de cortesia (isenta) não paga assinatura — o Stripe nunca é mexido por
+  // ela (igual ao webhook, PLAN-7 F3). Também evita quebrar a tela Equipe de uma
+  // conta demo cujo `stripe_subscription_id` é de teste.
+  if (emp.isento) return;
 
   const pPro = pricePro();
   const pAdd = priceFuncionario();
@@ -406,33 +410,40 @@ export async function sincronizarAssinaturaFuncionarios(
   const vagas = (ativosRes.count ?? 0) + (pendentesRes.count ?? 0);
   const adicionais = adicionaisPorFuncionarios(vagas);
 
-  const sub = await stripe.subscriptions.retrieve(emp.stripe_subscription_id);
-  // Só mexe em assinatura PRO. No Básico não há adicionais, e o plano só troca
-  // na Conta — nunca por conta do nº de funcionários.
-  if (!sub.items.data.some((i) => i.price.id === pPro)) return;
+  // Best-effort: um erro do Stripe (assinatura inexistente/de teste, rede, chave
+  // trocada) NUNCA pode quebrar ativar/desativar/excluir funcionário. Se falhar,
+  // o webhook `subscription.updated` reconcilia a quantidade depois.
+  try {
+    const sub = await stripe.subscriptions.retrieve(emp.stripe_subscription_id);
+    // Só mexe em assinatura PRO. No Básico não há adicionais, e o plano só troca
+    // na Conta — nunca por conta do nº de funcionários.
+    if (!sub.items.data.some((i) => i.price.id === pPro)) return;
 
-  const itemAdd = sub.items.data.find((i) => i.price.id === pAdd);
+    const itemAdd = sub.items.data.find((i) => i.price.id === pAdd);
 
-  if (adicionais > 0) {
-    if (itemAdd) {
-      if ((itemAdd.quantity ?? 0) !== adicionais) {
+    if (adicionais > 0) {
+      if (itemAdd) {
+        if ((itemAdd.quantity ?? 0) !== adicionais) {
+          await stripe.subscriptions.update(emp.stripe_subscription_id, {
+            items: [{ id: itemAdd.id, quantity: adicionais }],
+            proration_behavior: "create_prorations",
+          });
+        }
+      } else {
         await stripe.subscriptions.update(emp.stripe_subscription_id, {
-          items: [{ id: itemAdd.id, quantity: adicionais }],
+          items: [{ price: pAdd, quantity: adicionais }],
           proration_behavior: "create_prorations",
         });
       }
-    } else {
+    } else if (itemAdd) {
       await stripe.subscriptions.update(emp.stripe_subscription_id, {
-        items: [{ price: pAdd, quantity: adicionais }],
+        items: [{ id: itemAdd.id, deleted: true }],
         proration_behavior: "create_prorations",
       });
     }
-  } else if (itemAdd) {
-    await stripe.subscriptions.update(emp.stripe_subscription_id, {
-      items: [{ id: itemAdd.id, deleted: true }],
-      proration_behavior: "create_prorations",
-    });
+    // Não escreve `empresas.plano`: o item PRO fica intacto, então o webhook
+    // `subscription.updated` mantém `plano = "pro"`.
+  } catch {
+    // ignora — a operação de equipe segue normalmente.
   }
-  // Não escreve `empresas.plano`: o item PRO fica intacto, então o webhook
-  // `subscription.updated` mantém `plano = "pro"`.
 }

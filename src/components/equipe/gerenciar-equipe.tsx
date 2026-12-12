@@ -88,13 +88,15 @@ export function GerenciarEquipe({
   async function upgradePro() {
     setErro(null);
     setOcupado(true);
-    const r = await atualizarParaPro();
-    setOcupado(false);
-    if (!r.ok) {
-      setErro(r.erro);
-      return;
+    try {
+      const r = await atualizarParaPro();
+      if (!r.ok) setErro(r.erro);
+      else router.refresh();
+    } catch {
+      setErro("Não consegui concluir agora. Tente de novo.");
+    } finally {
+      setOcupado(false);
     }
-    router.refresh();
   }
 
   async function enviarConvite() {
@@ -102,30 +104,45 @@ export function GerenciarEquipe({
     setOcupado(true);
     // Só o patrão pode convidar gerente; se não for, cai pra funcionário.
     const papel = souPatrao ? papelNovo : "funcionario";
-    const r = await criarConvite({ nome, email, papel });
-    setOcupado(false);
-    if (!r.ok) return setErro(r.erro);
-    setNome("");
-    setEmail("");
-    setPapelNovo("funcionario");
-    setAbrindo(false);
-    router.refresh();
+    try {
+      const r = await criarConvite({ nome, email, papel });
+      if (!r.ok) return setErro(r.erro);
+      setNome("");
+      setEmail("");
+      setPapelNovo("funcionario");
+      setAbrindo(false);
+      router.refresh();
+    } catch {
+      setErro("Não consegui concluir agora. Tente de novo.");
+    } finally {
+      setOcupado(false);
+    }
   }
 
   async function removerConvite(id: string) {
     setOcupado(true);
-    await cancelarConvite(id);
-    setOcupado(false);
-    router.refresh();
+    try {
+      await cancelarConvite(id);
+      router.refresh();
+    } catch {
+      setErro("Não consegui concluir agora. Tente de novo.");
+    } finally {
+      setOcupado(false);
+    }
   }
 
   async function reenviar(id: string) {
     setErro(null);
     setOcupado(true);
-    const r = await reenviarConvite(id);
-    setOcupado(false);
-    if (!r.ok) return setErro(r.erro);
-    router.refresh();
+    try {
+      const r = await reenviarConvite(id);
+      if (!r.ok) return setErro(r.erro);
+      router.refresh();
+    } catch {
+      setErro("Não consegui concluir agora. Tente de novo.");
+    } finally {
+      setOcupado(false);
+    }
   }
 
   // Desativar/reativar, excluir e mudar papel passam pelo modal de confirmação.
@@ -133,16 +150,23 @@ export function GerenciarEquipe({
     if (!confirmacao) return;
     setErro(null);
     setOcupado(true);
-    const r =
-      confirmacao.tipo === "excluir"
-        ? await excluirFuncionario(confirmacao.id)
-        : confirmacao.tipo === "papel"
-          ? await alterarPapelMembro(confirmacao.id, confirmacao.para)
-          : await definirAtivoFuncionario(confirmacao.id, !confirmacao.ativo);
-    setOcupado(false);
-    setConfirmacao(null);
-    if (!r.ok) return setErro(r.erro);
-    router.refresh();
+    // try/finally: qualquer erro inesperado da ação (ex.: Stripe) NUNCA pode
+    // deixar o modal travado no "..." — o botão sempre destrava e o erro aparece.
+    try {
+      const r =
+        confirmacao.tipo === "excluir"
+          ? await excluirFuncionario(confirmacao.id)
+          : confirmacao.tipo === "papel"
+            ? await alterarPapelMembro(confirmacao.id, confirmacao.para)
+            : await definirAtivoFuncionario(confirmacao.id, !confirmacao.ativo);
+      if (!r.ok) setErro(r.erro);
+      else router.refresh();
+    } catch {
+      setErro("Não consegui concluir agora. Tente de novo.");
+    } finally {
+      setOcupado(false);
+      setConfirmacao(null);
+    }
   }
 
   const temConteudo = funcionarios.length > 0 || convites.length > 0;
@@ -408,6 +432,11 @@ export function GerenciarEquipe({
                       <p className="truncate font-medium text-texto">{f.nome}</p>
                       <SeloPapel papel={f.papel} />
                     </div>
+                    {f.email ? (
+                      <p className="truncate text-legenda text-texto-secundario">
+                        {f.email}
+                      </p>
+                    ) : null}
                     <p className="text-legenda text-texto-secundario">
                       {f.osNoMes} OS no mês
                     </p>

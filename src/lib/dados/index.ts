@@ -298,7 +298,7 @@ export async function listarVeiculos(): Promise<VeiculoMock[]> {
 
 // Seleção padrão de uma OS com veículo e itens (para montar OrdemMock).
 const SELECT_OS =
-  "id, status, total, custo_total, taxa, forma_pagamento, criado_em, autor_id, " +
+  "id, status, total, custo_total, taxa, forma_pagamento, criado_em, autor_id, autor_nome, " +
   "veiculos(placa, modelo, km), os_itens(descricao, quantidade, preco, " +
   "catalogo_itens(tipo), " +
   "catalogo_variantes(marca, modelo, ano_de, ano_ate, motor_versao, codigo))";
@@ -312,6 +312,7 @@ interface LinhaOS {
   forma_pagamento: FormaPagamento | null;
   criado_em: string;
   autor_id: string | null;
+  autor_nome: string | null;
   veiculos: { placa: string; modelo: string | null; km: number | null } | null;
   os_itens: {
     descricao: string;
@@ -367,7 +368,9 @@ function paraOrdem(o: LinhaOS, autores: Map<string, string>): OrdemMock {
     totalCentavos: o.total,
     custoCentavos: o.custo_total,
     taxaCentavos: o.taxa,
-    autor: o.autor_id ? (autores.get(o.autor_id) ?? "—") : "—",
+    // Prefere o nome gravado na OS (sobrevive à exclusão da conta); cai pro mapa
+    // de membros (nome atual / papel) e só então pro "—".
+    autor: o.autor_nome ?? (o.autor_id ? autores.get(o.autor_id) : null) ?? "—",
     formaPagamento: o.forma_pagamento,
     itens,
     diasAtras: diasDesde(o.criado_em),
@@ -445,6 +448,9 @@ export interface FuncionarioResumo {
   // PLAN-5 Fase 6: a Equipe mostra funcionários E gerentes. O papel vem junto
   // pra exibir o selo e liberar "tornar gerente/funcionário" (só pro patrão).
   papel: "funcionario" | "gerente";
+  // E-mail de login da pessoa, exibido na Equipe (patrão e gerente veem) pra
+  // identificar quem é quem. Pode faltar em registros antigos sem e-mail.
+  email: string | null;
 }
 
 /**
@@ -456,7 +462,7 @@ export async function listarFuncionarios(): Promise<FuncionarioResumo[]> {
   const sb = await criarClienteServidor();
   const { data: membros } = await sb
     .from("membros")
-    .select("id, usuario_id, nome, ativo, papel")
+    .select("id, usuario_id, nome, ativo, papel, email")
     .in("papel", ["funcionario", "gerente"])
     .order("criado_em");
 
@@ -481,6 +487,7 @@ export async function listarFuncionarios(): Promise<FuncionarioResumo[]> {
     papel: (m.papel === "gerente" ? "gerente" : "funcionario") as
       | "funcionario"
       | "gerente",
+    email: m.email ?? null,
   }));
 }
 
@@ -838,7 +845,7 @@ export async function lerFechamentoHoje(): Promise<Fechamento> {
   const { data } = await sb
     .from("ordens_servico")
     .select(
-      "id, total, forma_pagamento, parcelas, criado_em, autor_id, veiculos(placa, modelo), clientes(nome)",
+      "id, total, forma_pagamento, parcelas, criado_em, autor_id, autor_nome, veiculos(placa, modelo), clientes(nome)",
     )
     .eq("status", "entregue");
 
@@ -876,7 +883,7 @@ export async function lerOsDoDia(data: string): Promise<OsFechada[]> {
   const { data: linhas } = await sb
     .from("ordens_servico")
     .select(
-      "id, total, forma_pagamento, parcelas, criado_em, autor_id, veiculos(placa, modelo), clientes(nome)",
+      "id, total, forma_pagamento, parcelas, criado_em, autor_id, autor_nome, veiculos(placa, modelo), clientes(nome)",
     )
     .eq("status", "entregue")
     .gte("criado_em", `${data}T00:00:00-03:00`)
@@ -1234,6 +1241,7 @@ interface LinhaOSFunc {
   veiculo_id: string | null;
   criado_em: string | null;
   autor_id: string | null;
+  autor_nome: string | null;
 }
 
 type ClienteServidor = Awaited<ReturnType<typeof criarClienteServidor>>;
@@ -1289,7 +1297,7 @@ async function montarOrdensFuncionario(
       placa: v?.placa ?? "—",
       modelo: v?.modelo ?? "",
       status: o.status ?? "orcamento",
-      autor: o.autor_id ? (autores.get(o.autor_id) ?? "—") : "—",
+      autor: o.autor_nome ?? (o.autor_id ? autores.get(o.autor_id) : null) ?? "—",
       diasAtras: o.criado_em ? diasDesde(o.criado_em) : 0,
       criadoEmRotulo: o.criado_em ? dataRotulo(o.criado_em) : "",
       itens: o.id ? (mapaItens.get(o.id) ?? []) : [],
@@ -1297,7 +1305,7 @@ async function montarOrdensFuncionario(
   });
 }
 
-const SELECT_OS_FUNC = "id, status, veiculo_id, criado_em, autor_id";
+const SELECT_OS_FUNC = "id, status, veiculo_id, criado_em, autor_id, autor_nome";
 
 /** OS do Pátio do funcionário (PLAN-3 Fase 3): todas, com teto, pro filtro. */
 export async function listarOrdensPatioFuncionario(): Promise<
@@ -1373,7 +1381,7 @@ export async function buscarOrdemFuncionario(
   const [{ data: os }, { data: userData }] = await Promise.all([
     sb
       .from("vw_ordens_funcionario")
-      .select("id, status, veiculo_id, criado_em, autor_id")
+      .select("id, status, veiculo_id, criado_em, autor_id, autor_nome")
       .eq("id", id)
       .maybeSingle(),
     sb.auth.getUser(),
@@ -1445,7 +1453,7 @@ export async function buscarOrdemFuncionario(
     modelo,
     km,
     status: os.status ?? "orcamento",
-    autor: os.autor_id ? (autores.get(os.autor_id) ?? "—") : "—",
+    autor: os.autor_nome ?? (os.autor_id ? autores.get(os.autor_id) : null) ?? "—",
     criadoEmRotulo: os.criado_em ? dataRotulo(os.criado_em) : "",
     ehMinha: Boolean(userData.user && os.autor_id === userData.user.id),
     itens,
