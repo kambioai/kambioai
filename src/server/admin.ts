@@ -272,16 +272,33 @@ export async function criarCupom(entrada: EntradaCupomAcao): Promise<Resultado> 
   try {
     const coupon = await stripe.coupons.create(params.coupon);
     couponId = coupon.id;
-    const promo = await stripe.promotionCodes.create({
-      promotion: { type: "coupon", coupon: coupon.id },
-      code: params.code,
-      ...(params.expiresAt ? { expires_at: params.expiresAt } : {}),
-    });
-    promoId = promo.id;
-  } catch {
+    try {
+      const promo = await stripe.promotionCodes.create({
+        promotion: { type: "coupon", coupon: coupon.id },
+        code: params.code,
+        ...(params.expiresAt ? { expires_at: params.expiresAt } : {}),
+      });
+      promoId = promo.id;
+    } catch (errPromo) {
+      // O coupon já foi criado; remove pra não deixar cupom órfão no Stripe
+      // (senão cada tentativa que falha empilha lixo lá). Depois repropaga.
+      try {
+        await stripe.coupons.del(coupon.id);
+      } catch {
+        /* best effort */
+      }
+      throw errPromo;
+    }
+  } catch (err) {
+    console.error("criarCupom: falha ao criar no Stripe", err);
+    // Mostra o motivo REAL do Stripe pro admin (ele é o dono) — ex.: "código só
+    // pode ter letras e números" ou "já existe um código assim".
+    const motivo = err instanceof Error ? err.message : "";
     return {
       ok: false,
-      erro: "Não consegui criar o cupom no Stripe (o código já pode existir).",
+      erro: motivo
+        ? `Não consegui criar o cupom no Stripe: ${motivo}`
+        : "Não consegui criar o cupom no Stripe (o código já pode existir).",
     };
   }
 
