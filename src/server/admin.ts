@@ -311,8 +311,12 @@ export async function criarCupom(entrada: EntradaCupomAcao): Promise<Resultado> 
   return { ok: true };
 }
 
-/** Desativa um cupom: some da lista e o código para de valer no checkout. */
-export async function desativarCupom(id: string): Promise<Resultado> {
+/**
+ * Liga/desliga um cupom. Desligado (`ativo = false`), o código para de valer no
+ * checkout mas continua na lista do admin (dá pra reativar). Ligado volta a
+ * valer. Mantém o promotion code do Stripe em sincronia (best effort).
+ */
+async function alternarCupom(id: string, ativo: boolean): Promise<Resultado> {
   const adm = await exigirAdmin();
   if (!adm) return { ok: false, erro: "Só o admin pode fazer isso." };
   if (!z.string().uuid().safeParse(id).success) {
@@ -326,20 +330,73 @@ export async function desativarCupom(id: string): Promise<Resultado> {
     .eq("id", id)
     .maybeSingle();
 
-  // Desliga o promotion code no Stripe (impede novos usos; não mexe em quem já
-  // usou). Best effort — se o Stripe falhar, ainda somem da lista do admin.
+  // Sincroniza o promotion code no Stripe (não mexe em quem já usou). Best
+  // effort — se o Stripe falhar, o estado no admin ainda muda.
   if (cupom?.stripe_promo_id) {
     try {
       await obterStripe().promotionCodes.update(cupom.stripe_promo_id, {
-        active: false,
+        active: ativo,
       });
     } catch {
       /* best effort */
     }
   }
 
-  const { error } = await svc.from("cupons").update({ ativo: false }).eq("id", id);
-  if (error) return { ok: false, erro: "Não consegui desativar o cupom." };
+  const { error } = await svc.from("cupons").update({ ativo }).eq("id", id);
+  if (error) {
+    return {
+      ok: false,
+      erro: ativo
+        ? "Não consegui reativar o cupom."
+        : "Não consegui desativar o cupom.",
+    };
+  }
+
+  revalidatePath("/admin/planos");
+  return { ok: true };
+}
+
+/** Desliga um cupom (segue na lista, dá pra reativar). */
+export async function desativarCupom(id: string): Promise<Resultado> {
+  return alternarCupom(id, false);
+}
+
+/** Religa um cupom desativado: o código volta a valer no checkout. */
+export async function ativarCupom(id: string): Promise<Resultado> {
+  return alternarCupom(id, true);
+}
+
+/**
+ * Exclui um cupom DE VEZ: apaga o coupon no Stripe (o promotion code vai junto)
+ * e remove a linha de `cupons`. Some da lista do admin. Quem já estava com o
+ * desconto ativo numa assinatura não é afetado.
+ */
+export async function excluirCupom(id: string): Promise<Resultado> {
+  const adm = await exigirAdmin();
+  if (!adm) return { ok: false, erro: "Só o admin pode fazer isso." };
+  if (!z.string().uuid().safeParse(id).success) {
+    return { ok: false, erro: "Cupom inválido." };
+  }
+
+  const svc = criarClienteServico();
+  const { data: cupom } = await svc
+    .from("cupons")
+    .select("stripe_coupon_id")
+    .eq("id", id)
+    .maybeSingle();
+
+  // Apaga o coupon no Stripe (isso já remove o promotion code atrelado). Best
+  // effort — se falhar, ainda removemos a linha pra sumir do admin.
+  if (cupom?.stripe_coupon_id) {
+    try {
+      await obterStripe().coupons.del(cupom.stripe_coupon_id);
+    } catch {
+      /* best effort */
+    }
+  }
+
+  const { error } = await svc.from("cupons").delete().eq("id", id);
+  if (error) return { ok: false, erro: "Não consegui excluir o cupom." };
 
   revalidatePath("/admin/planos");
   return { ok: true };

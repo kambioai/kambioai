@@ -1,8 +1,10 @@
 import { CartaoEstatistica } from "@/components/admin/cartao-estatistica";
 import { GraficoMrr } from "@/components/admin/grafico-mrr";
+import { FiltrosPeriodo } from "@/components/filtros-periodo";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { lerVisaoGeralAdmin } from "@/lib/dados/admin";
+import { periodos, type FaixaData, type Periodo } from "@/lib/periodo";
 
 /** Churn em texto pt-BR: "0%" quando não há cancelamento; senão com 1 casa. */
 function rotuloChurn(churn: number): string {
@@ -12,15 +14,34 @@ function rotuloChurn(churn: number): string {
   })}%`;
 }
 
-export default async function VisaoGeralAdmin() {
-  const dados = await lerVisaoGeralAdmin();
+export default async function VisaoGeralAdmin({
+  searchParams,
+}: {
+  searchParams: Promise<{ periodo?: string; de?: string; ate?: string }>;
+}) {
+  const sp = await searchParams;
+  // Padrão "Este mês": as métricas do admin (MRR, custo de IA, churn) são
+  // mensais por natureza.
+  const ehPersonalizado = sp.periodo === "personalizado" && !!sp.de && !!sp.ate;
+  const periodo: Periodo = ehPersonalizado
+    ? "personalizado"
+    : periodos.some((p) => p.chave === sp.periodo)
+      ? (sp.periodo as Periodo)
+      : "este_mes";
+  const faixa: FaixaData | undefined = ehPersonalizado
+    ? { de: sp.de as string, ate: sp.ate as string }
+    : undefined;
+
+  const dados = await lerVisaoGeralAdmin(periodo, faixa);
 
   const legendaChurn =
-    dados.canceladosNoMes === 0
-      ? "Nenhum cancelamento este mês"
-      : `${dados.canceladosNoMes} ${
-          dados.canceladosNoMes === 1 ? "cliente cancelou" : "clientes cancelaram"
-        } este mês`;
+    dados.canceladosNoPeriodo === 0
+      ? "Nenhum cancelamento no período"
+      : `${dados.canceladosNoPeriodo} ${
+          dados.canceladosNoPeriodo === 1
+            ? "cliente cancelou"
+            : "clientes cancelaram"
+        } no período`;
 
   return (
     <section className="space-y-6">
@@ -28,24 +49,34 @@ export default async function VisaoGeralAdmin() {
         Visão geral
       </h1>
 
+      <FiltrosPeriodo
+        atual={periodo}
+        base="/admin/visao-geral"
+        de={faixa?.de}
+        ate={faixa?.ate}
+      />
+
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <CartaoEstatistica
           rotulo="Receita recorrente (MRR)"
           valor={<ValorReais centavos={dados.mrrCentavos} tamanho="painel" />}
-          legenda="Assinaturas ativas"
+          legenda="Assinaturas ativas agora"
           variante="lucro"
         />
         <CartaoEstatistica
           rotulo="Empresas ativas"
           valor={`${dados.ativas}`}
-          legenda={`de ${dados.totalEmpresas} no total`}
+          legenda={`de ${dados.totalEmpresas} no total (agora)`}
         />
         <CartaoEstatistica
-          rotulo="Custo de IA / mês"
+          rotulo="Custo de IA"
           valor={
-            <ValorReais centavos={dados.custoIaMesCentavos} tamanho="painel" />
+            <ValorReais
+              centavos={dados.custoIaPeriodoCentavos}
+              tamanho="painel"
+            />
           }
-          legenda="Soma dos clientes pagantes"
+          legenda="No período selecionado"
         />
         <CartaoEstatistica
           rotulo="Margem (MRR − IA)"
@@ -65,11 +96,15 @@ export default async function VisaoGeralAdmin() {
             As métricas contam só clientes pagantes
           </span>{" "}
           — a conta de cortesia (acesso livre) e contas sem dono ficam de fora,
-          pra não inflar a receita.{" "}
-          <span className="font-medium text-texto">A taxa de churn</span> é
-          quantos clientes cancelaram neste mês dividido pelos que estavam ativos
-          no começo do mês. Vem dos cancelamentos confirmados pela Stripe; quanto
-          menor, melhor.
+          pra não inflar a receita. O{" "}
+          <span className="font-medium text-texto">filtro de período</span> muda
+          o <span className="font-medium text-texto">Custo de IA</span> e a{" "}
+          <span className="font-medium text-texto">Taxa de churn</span> (quantos
+          cancelaram no período, pelos cancelamentos confirmados pela Stripe). O{" "}
+          <span className="font-medium text-texto">MRR</span> e as{" "}
+          <span className="font-medium text-texto">empresas ativas</span> são
+          sempre a foto de agora — não há histórico pra reconstruir o MRR de uma
+          data passada.
         </p>
       </Cartao>
 

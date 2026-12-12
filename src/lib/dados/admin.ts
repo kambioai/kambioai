@@ -13,6 +13,7 @@ import {
   taxaCorrecao,
 } from "@/lib/admin/metricas";
 import { custoCentavos } from "@/lib/ia/custo";
+import type { FaixaData, Periodo } from "@/lib/periodo";
 import { rotuloDesconto, type DuracaoCupom } from "@/lib/stripe/cupons";
 import type { Plano } from "@/lib/stripe/planos";
 import { PRECOS } from "@/lib/stripe/planos";
@@ -54,6 +55,69 @@ function inicioDoMesISO(): string {
   const ano = partes.find((p) => p.type === "year")?.value;
   const mes = partes.find((p) => p.type === "month")?.value;
   return `${ano}-${mes}-01T00:00:00-03:00`;
+}
+
+/** Hoje em "YYYY-MM-DD" no fuso America/Sao_Paulo. */
+function hojeYMD(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+/** Soma `n` dias a uma data "YYYY-MM-DD" (via UTC, sem efeito de fuso). */
+function addDiasYMD(ymd: string, n: number): string {
+  const a = Number(ymd.slice(0, 4));
+  const m = Number(ymd.slice(5, 7));
+  const d = Number(ymd.slice(8, 10));
+  return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+/** 1º dia do mês seguinte ao de "YYYY-MM-DD". */
+function proxMesYMD(ymd: string): string {
+  const a = Number(ymd.slice(0, 4));
+  const m = Number(ymd.slice(5, 7));
+  const na = m === 12 ? a + 1 : a;
+  const nm = m === 12 ? 1 : m + 1;
+  return `${na}-${String(nm).padStart(2, "0")}-01`;
+}
+
+/**
+ * Janela [desde, ate) de um período, em ISO no fuso de Brasília (-03:00). Mesma
+ * semântica dos filtros do Painel do patrão (hoje/ontem/mês/personalizado) — o
+ * padrão é "Este mês", que casa com as métricas mensais do admin.
+ */
+function janelaPeriodo(
+  periodo: Periodo,
+  faixa?: FaixaData,
+): { desdeISO: string; ateISO: string } {
+  const hoje = hojeYMD();
+  const inicioEsteMes = `${hoje.slice(0, 7)}-01`;
+  let desde: string;
+  let ate: string; // exclusivo
+  if (periodo === "personalizado" && faixa?.de && faixa?.ate) {
+    desde = faixa.de;
+    ate = addDiasYMD(faixa.ate, 1);
+  } else if (periodo === "hoje") {
+    desde = hoje;
+    ate = addDiasYMD(hoje, 1);
+  } else if (periodo === "ontem") {
+    desde = addDiasYMD(hoje, -1);
+    ate = hoje;
+  } else if (periodo === "mes_passado") {
+    ate = inicioEsteMes;
+    desde = addDiasYMD(inicioEsteMes, -1).slice(0, 7) + "-01";
+  } else {
+    // este_mes (padrão)
+    desde = inicioEsteMes;
+    ate = proxMesYMD(inicioEsteMes);
+  }
+  return {
+    desdeISO: `${desde}T00:00:00-03:00`,
+    ateISO: `${ate}T00:00:00-03:00`,
+  };
 }
 
 interface AgregadoEmpresa extends EmpresaAdmin {
@@ -220,15 +284,16 @@ export async function buscarEmpresaAdmin(
 // ----- Visão geral -----
 export interface VisaoGeralAdmin {
   mrrCentavos: number;
-  custoIaMesCentavos: number;
+  /** Custo de IA das chamadas dentro do período selecionado. */
+  custoIaPeriodoCentavos: number;
   margemCentavos: number;
   totalEmpresas: number;
   ativas: number;
   mrrPorMes: PontoMrr[];
-  /** Taxa de churn do mês (0..1) — ver taxaChurn em src/lib/admin/metricas.ts. */
+  /** Taxa de churn do período (0..1) — ver taxaChurn em src/lib/admin/metricas.ts. */
   churn: number;
-  /** Quantos clientes cancelaram no mês corrente (numerador do churn). */
-  canceladosNoMes: number;
+  /** Quantos clientes cancelaram dentro do período (numerador do churn). */
+  canceladosNoPeriodo: number;
 }
 
 const fmtMes = new Intl.DateTimeFormat("pt-BR", {
@@ -259,34 +324,74 @@ function mrrPorMes(empresas: AgregadoEmpresa[]): PontoMrr[] {
   return pontos;
 }
 
-export async function lerVisaoGeralAdmin(): Promise<VisaoGeralAdmin> {
+export async function lerVisaoGeralAdmin(
+  periodo: Periodo = "este_mes",
+  faixa?: FaixaData,
+): Promise<VisaoGeralAdmin> {
   const empresas = await carregarEmpresas();
   // Só clientes pagantes (fora conta isenta/cortesia e órfãs): a receita, a
   // margem e o churn nunca inflam com a demo nem com sobras de contas removidas.
   const clientes = empresas.filter(empresaCliente);
   const ativas = clientes.filter((e) => e.status === "ativa");
+  // MRR e empresas ativas são "agora" (foto do estado atual) — não há histórico
+  // de status pra reconstruir o MRR de uma data passada.
   const mrrCentavos = ativas.reduce((s, e) => s + e.mrrCentavos, 0);
-  const custoIaMesCentavos = clientes.reduce(
-    (s, e) => s + e.custoIaMesCentavos,
-    0,
-  );
 
-  // Churn do mês: clientes com cancelamento (cancelada_em) dentro do mês corrente.
-  const inicioMesMs = Date.parse(inicioDoMesISO());
-  const canceladosNoMes = clientes.filter(
-    (e) =>
-      e.canceladaEmISO != null && Date.parse(e.canceladaEmISO) >= inicioMesMs,
-  ).length;
+  const { desdeISO, ateISO } = janelaPeriodo(periodo, faixa);
+  const idsClientes = new Set(clientes.map((e) => e.id));
+
+  // Custo de IA DO PERÍODO: soma os insumos (tokens/segundos) das chamadas das
+  // empresas-cliente dentro da janela e calcula o custo por empresa (como nas
+  // demais telas). "Este mês" (padrão) bate com o custo que carregarEmpresas traz.
+  const svc = criarClienteServico();
+  const { data: usoPeriodo } = await svc
+    .from("uso_ia")
+    .select("empresa_id, tokens_entrada, tokens_saida, segundos_audio")
+    .gte("criado_em", desdeISO)
+    .lt("criado_em", ateISO);
+  const insumosPorEmpresa = new Map<
+    string,
+    { tokensEntrada: number; tokensSaida: number; segundos: number }
+  >();
+  for (const u of usoPeriodo ?? []) {
+    if (!idsClientes.has(u.empresa_id)) continue;
+    const a = insumosPorEmpresa.get(u.empresa_id) ?? {
+      tokensEntrada: 0,
+      tokensSaida: 0,
+      segundos: 0,
+    };
+    a.tokensEntrada += u.tokens_entrada;
+    a.tokensSaida += u.tokens_saida;
+    a.segundos += u.segundos_audio;
+    insumosPorEmpresa.set(u.empresa_id, a);
+  }
+  let custoIaPeriodoCentavos = 0;
+  for (const a of insumosPorEmpresa.values()) {
+    custoIaPeriodoCentavos += custoCentavos({
+      tokensEntrada: a.tokensEntrada,
+      tokensSaida: a.tokensSaida,
+      segundosAudio: a.segundos,
+    });
+  }
+
+  // Churn do período: clientes com cancelamento (cancelada_em) dentro da janela.
+  const desdeMs = Date.parse(desdeISO);
+  const ateMs = Date.parse(ateISO);
+  const canceladosNoPeriodo = clientes.filter((e) => {
+    if (e.canceladaEmISO == null) return false;
+    const t = Date.parse(e.canceladaEmISO);
+    return t >= desdeMs && t < ateMs;
+  }).length;
 
   return {
     mrrCentavos,
-    custoIaMesCentavos,
-    margemCentavos: mrrCentavos - custoIaMesCentavos,
+    custoIaPeriodoCentavos,
+    margemCentavos: mrrCentavos - custoIaPeriodoCentavos,
     totalEmpresas: clientes.length,
     ativas: ativas.length,
     mrrPorMes: mrrPorMes(clientes),
-    churn: taxaChurn(canceladosNoMes, ativas.length),
-    canceladosNoMes,
+    churn: taxaChurn(canceladosNoPeriodo, ativas.length),
+    canceladosNoPeriodo,
   };
 }
 
@@ -390,12 +495,14 @@ export async function lerPlanosAdmin(): Promise<PlanosAdmin> {
     },
   ];
 
+  // Traz ATIVOS e INATIVOS: o admin pode reativar um cupom desligado (ou
+  // excluí-lo de vez). A tela mostra o estado de cada um.
   const { data: cuponsRaw } = await svc
     .from("cupons")
     .select(
       "id, codigo, descricao, percentual, valor_centavos, meses, duracao, usos, validade, ativo",
     )
-    .eq("ativo", true)
+    .order("ativo", { ascending: false })
     .order("criado_em", { ascending: false });
   const cupons: Cupom[] = (cuponsRaw ?? []).map((c) => ({
     id: c.id,
@@ -411,6 +518,7 @@ export async function lerPlanosAdmin(): Promise<PlanosAdmin> {
     validade: c.validade
       ? new Date(c.validade).toLocaleDateString("pt-BR")
       : "Sem validade",
+    ativo: c.ativo ?? true,
   }));
 
   return { planos, cupons, precoFundadorCentavos: PRECO_FUNDADOR_CENTAVOS };
