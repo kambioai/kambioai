@@ -27,6 +27,8 @@ export interface LinhaFechamentoOS {
   parcelas: number | null;
   criado_em: string;
   autor_id: string | null;
+  /** Nome gravado na OS (sobrevive à exclusão da conta do autor). */
+  autor_nome?: string | null;
   veiculos: { placa: string; modelo: string | null } | null;
   clientes: { nome: string | null } | null;
 }
@@ -48,7 +50,7 @@ export function montarOsFechadas(
       placa: o.veiculos?.placa ?? null,
       modelo: o.veiculos?.modelo ?? null,
       cliente: o.clientes?.nome ?? null,
-      autor: o.autor_id ? (autores.get(o.autor_id) ?? "—") : "—",
+      autor: o.autor_nome ?? (o.autor_id ? autores.get(o.autor_id) : null) ?? "—",
       forma: o.forma_pagamento,
       parcelas: o.parcelas,
       totalCentavos: o.total,

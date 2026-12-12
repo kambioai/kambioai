@@ -193,22 +193,25 @@ export async function definirAtivoFuncionario(
 }
 
 /**
- * Exclui um funcionário de vez (M6.3). Apaga a conta de login: a FK
- * `membros.usuario_id → auth.users ON DELETE CASCADE` remove o vínculo e as
- * inscrições de push junto; as OS que ele registrou ficam no histórico com
- * `autor_id` nulo (FK `ON DELETE SET NULL`). Libera o e-mail para um novo
- * convite. Service role + checagem manual de tenant (o patrão da própria
- * empresa, alvo = funcionário dessa empresa) — a service role fura a RLS.
+ * Exclui a conta de um membro da equipe (funcionário OU gerente) de vez. Apaga o
+ * login: a FK `membros.usuario_id → auth.users ON DELETE CASCADE` remove o
+ * vínculo e as inscrições de push junto. **As OS que a pessoa registrou NUNCA são
+ * apagadas** — o `autor_id` vira nulo (FK `ON DELETE SET NULL`), mas o NOME de
+ * quem registrou fica gravado em `ordens_servico.autor_nome` (migração 0043), então
+ * o Pátio segue mostrando "Registrado por <nome>" pra sempre. Libera o e-mail para
+ * um novo convite.
+ *
+ * Permissão (PLAN-5 Fase 6): o PATRÃO exclui funcionário E gerente; o GERENTE só
+ * exclui FUNCIONÁRIO (nunca outro gerente nem o patrão). Service role + checagem
+ * manual de tenant (alvo da própria empresa) — a service role fura a RLS.
  */
 export async function excluirFuncionario(membroId: string): Promise<Resultado> {
   if (!z.string().uuid().safeParse(membroId).success)
-    return { ok: false, erro: "Funcionário inválido." };
+    return { ok: false, erro: "Membro inválido." };
 
-  // Patrão e gerente excluem FUNCIONÁRIO (PLAN-5 Fase 6). Gerente nunca exclui
-  // outro gerente nem o patrão — garantido pelo filtro `alvo.papel = funcionario`.
   const membro = await membroAtual();
   if (!membro || (membro.papel !== "patrao" && membro.papel !== "gerente")) {
-    return { ok: false, erro: "Sem permissão para excluir funcionário." };
+    return { ok: false, erro: "Sem permissão para excluir." };
   }
 
   const svc = criarClienteServico();
@@ -217,12 +220,12 @@ export async function excluirFuncionario(membroId: string): Promise<Resultado> {
     .select("usuario_id, empresa_id, papel")
     .eq("id", membroId)
     .maybeSingle();
-  if (
-    !alvo ||
-    alvo.papel !== "funcionario" ||
-    alvo.empresa_id !== membro.empresaId
-  ) {
-    return { ok: false, erro: "Funcionário não encontrado." };
+  if (!alvo || alvo.empresa_id !== membro.empresaId || alvo.papel === "patrao") {
+    return { ok: false, erro: "Membro não encontrado." };
+  }
+  // Gerente só exclui funcionário; nunca outro gerente (o patrão exclui os dois).
+  if (membro.papel === "gerente" && alvo.papel !== "funcionario") {
+    return { ok: false, erro: "Só o dono pode excluir um gerente." };
   }
 
   if (alvo.usuario_id) {

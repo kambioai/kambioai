@@ -746,6 +746,7 @@ export type Database = {
         Row: {
           atualizado_em: string
           autor_id: string | null
+          autor_nome: string | null
           cliente_id: string | null
           criado_em: string
           custo_total: number
@@ -763,6 +764,7 @@ export type Database = {
         Insert: {
           atualizado_em?: string
           autor_id?: string | null
+          autor_nome?: string | null
           cliente_id?: string | null
           criado_em?: string
           custo_total?: number
@@ -782,6 +784,7 @@ export type Database = {
         Update: {
           atualizado_em?: string
           autor_id?: string | null
+          autor_nome?: string | null
           cliente_id?: string | null
           criado_em?: string
           custo_total?: number
@@ -1194,6 +1197,7 @@ export type Database = {
         Row: {
           atualizado_em: string | null
           autor_id: string | null
+          autor_nome: string | null
           cliente_id: string | null
           criado_em: string | null
           empresa_id: string | null
