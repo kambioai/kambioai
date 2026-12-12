@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { sincronizarAssinaturaFuncionarios } from "@/server/assinatura";
+import {
+  cobrarAssentoExtraNoAceite,
+  sincronizarAssinaturaFuncionarios,
+} from "@/server/assinatura";
 import { criarClienteServico } from "@/lib/supabase/service";
 import { MENSAGEM_SENHA_FRACA, senhaForte } from "@/lib/validacao/senha";
 
@@ -60,7 +63,19 @@ export async function POST(req: Request) {
     );
   }
 
-  // 2) Cria o login já confirmado (sem e-mail — Resend entra na Fase 14).
+  // 2) Se este for um assento EXTRA pago (3º em diante), cobra na hora ANTES de
+  // criar a conta. Se o cartão do patrão não passar, aborta o cadastro — a
+  // pessoa não entra e a oficina NÃO é bloqueada (o dono regulariza e ela tenta
+  // de novo). Assento incluso / conta isenta: não cobra nada.
+  const cobranca = await cobrarAssentoExtraNoAceite(convite.empresa_id);
+  if (!cobranca.ok) {
+    return NextResponse.json(
+      { ok: false, erro: `Não foi possível cadastrar. ${cobranca.erro}` },
+      { status: 402 },
+    );
+  }
+
+  // 3) Cria o login já confirmado (sem e-mail — Resend entra na Fase 14).
   const { data: criado, error: erroUser } = await admin.auth.admin.createUser({
     email,
     password: senha,
@@ -81,7 +96,7 @@ export async function POST(req: Request) {
   }
   const usuarioId = criado.user.id;
 
-  // 3) Vincula como membro da empresa do convite.
+  // 4) Vincula como membro da empresa do convite.
   const { error: erroMembro } = await admin.from("membros").insert({
     usuario_id: usuarioId,
     empresa_id: convite.empresa_id,
@@ -93,20 +108,23 @@ export async function POST(req: Request) {
   if (erroMembro) {
     // Desfaz o usuário criado para não deixar conta órfã.
     await admin.auth.admin.deleteUser(usuarioId);
+    // A cobrança do extra (passo 2) já pode ter subido a quantidade no Stripe;
+    // como a pessoa não entrou, reconcilia a assinatura de volta pelos ATIVOS
+    // (credita a diferença). Best-effort.
+    await sincronizarAssinaturaFuncionarios(convite.empresa_id);
     return NextResponse.json(
       { ok: false, erro: "Não consegui entrar na equipe. Tente de novo." },
       { status: 400 },
     );
   }
 
-  // 4) Marca o convite como usado.
+  // 5) Marca o convite como usado.
   await admin
     .from("convites")
     .update({ usado: true, usado_por: usuarioId, usado_em: new Date().toISOString() })
     .eq("id", convite.id);
 
-  // 5) Mais um funcionário ativo → ajusta a assinatura (Básico→PRO/adicionais).
-  await sincronizarAssinaturaFuncionarios(convite.empresa_id);
-
+  // O assento extra (se pago) já foi cobrado no passo 2; a quantidade no Stripe
+  // já reflete esta pessoa. Nada mais a sincronizar aqui.
   return NextResponse.json({ ok: true });
 }

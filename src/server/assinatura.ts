@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import type Stripe from "stripe";
 
 import { membroAtual } from "@/lib/permissoes";
 import { obterStripe } from "@/lib/stripe/cliente";
@@ -277,10 +278,19 @@ export async function atualizarParaPro(): Promise<Resultado> {
     );
   updates.push({ price: pPro, quantity: 1 });
 
-  await stripe.subscriptions.update(emp.stripe_subscription_id, {
-    items: updates,
-    proration_behavior: "create_prorations",
-  });
+  // Cobra a diferença NA HORA (always_invoice) e exige o pagamento
+  // (error_if_incomplete): se o cartão não passar, o Stripe DESFAZ a troca e
+  // lança — devolvemos erro e NÃO marcamos PRO no banco.
+  try {
+    await stripe.subscriptions.update(emp.stripe_subscription_id, {
+      items: updates,
+      proration_behavior: "always_invoice",
+      payment_behavior: "error_if_incomplete",
+    });
+  } catch (err) {
+    console.error("atualizarParaPro: cobrança do upgrade falhou", err);
+    return { ok: false, erro: ERRO_COBRANCA_EXTRA };
+  }
   await criarClienteServico()
     .from("empresas")
     .update({ plano: "pro" })
@@ -418,95 +428,195 @@ export async function abrirPortal(): Promise<Resultado<{ url: string }>> {
   return { ok: true, url: portal.url };
 }
 
+// Mensagem única quando a cobrança imediata (upgrade ou assento extra) não passa.
+const ERRO_COBRANCA_EXTRA =
+  "A cobrança do valor extra não passou (cartão da oficina). Peça ao dono pra regularizar o pagamento e tente de novo.";
+
 /**
- * Mantém só a quantidade de "funcionário adicional" (3º em diante) em dia com o
- * nº de vagas (funcionários ATIVOS + convites pendentes). NUNCA troca o plano
- * (Básico↔PRO) nem escreve `empresas.plano`: isso é decisão EXPLÍCITA do patrão
- * na tela Conta (`atualizarParaPro` / `rebaixarParaBasico`). Assim desativar ou
- * excluir funcionário não rebaixa o plano nem bloqueia a seção Equipe — só
- * ajusta o valor dos adicionais. Sem assinatura ou sem Stripe, não faz nada.
+ * Deixa a quantidade do item "funcionário adicional" no Stripe igual a
+ * `adicionaisAlvo`, sobre a assinatura já carregada (`sub`):
+ * - AUMENTO com `cobrarNaHora`: cobra na hora (`always_invoice` +
+ *   `error_if_incomplete`). Se o cartão não passar, o Stripe DESFAZ a mudança e
+ *   lança — devolvemos `{ ok: false }` pra o chamador abortar a ação.
+ * - REDUÇÃO (ou aumento sem `cobrarNaHora`): credita na próxima fatura
+ *   (`create_prorations`), best-effort — nunca derruba a operação de equipe.
+ * Só mexe em assinatura PRO.
+ */
+async function ajustarAdicionaisNoStripe(
+  stripe: Stripe,
+  subId: string,
+  sub: Stripe.Subscription,
+  pPro: string,
+  pAdd: string,
+  adicionaisAlvo: number,
+  cobrarNaHora: boolean,
+): Promise<Resultado> {
+  if (!sub.items.data.some((i) => i.price.id === pPro)) return { ok: true };
+  const itemAdd = sub.items.data.find((i) => i.price.id === pAdd);
+  const atual = itemAdd?.quantity ?? 0;
+  if (atual === adicionaisAlvo) return { ok: true };
+
+  const aumento = adicionaisAlvo > atual;
+  const cobrar = cobrarNaHora && aumento;
+
+  try {
+    if (adicionaisAlvo <= 0) {
+      // Zera os adicionais (redução): sempre credita, nunca cobra.
+      if (itemAdd) {
+        await stripe.subscriptions.update(subId, {
+          items: [{ id: itemAdd.id, deleted: true }],
+          proration_behavior: "create_prorations",
+        });
+      }
+      return { ok: true };
+    }
+
+    const base = cobrar
+      ? {
+          proration_behavior: "always_invoice" as const,
+          payment_behavior: "error_if_incomplete" as const,
+        }
+      : { proration_behavior: "create_prorations" as const };
+
+    await stripe.subscriptions.update(subId, {
+      items: itemAdd
+        ? [{ id: itemAdd.id, quantity: adicionaisAlvo }]
+        : [{ price: pAdd, quantity: adicionaisAlvo }],
+      ...base,
+    });
+    return { ok: true };
+  } catch (err) {
+    if (cobrar) {
+      // Cobrança imediata recusada: o Stripe desfez a mudança.
+      console.error("ajustarAdicionaisNoStripe: cobrança do extra falhou", err);
+      return { ok: false, erro: ERRO_COBRANCA_EXTRA };
+    }
+    // Redução/best-effort: não quebra a operação de equipe (webhook reconcilia).
+    console.error("ajustarAdicionaisNoStripe: falha best-effort", err);
+    return { ok: true };
+  }
+}
+
+/**
+ * Mantém a quantidade de "funcionário adicional" (3º em diante) em dia com o nº
+ * de funcionários/gerentes ATIVOS. NÃO conta convite pendente — a cobrança do
+ * extra acontece no ACEITE (ver `cobrarAssentoExtraNoAceite`). NUNCA troca o
+ * plano (isso é decisão do patrão na Conta). Um AUMENTO (ex.: reativar um 3º)
+ * cobra na hora e devolve erro se o cartão não passar (o chamador desfaz); uma
+ * REDUÇÃO credita na próxima fatura. Sem assinatura, isenta ou sem Stripe: nada.
  */
 export async function sincronizarAssinaturaFuncionarios(
   empresaId: string,
-): Promise<void> {
+): Promise<Resultado> {
   const service = criarClienteServico();
   const { data: emp } = await service
     .from("empresas")
     .select("id, stripe_subscription_id, isento")
     .eq("id", empresaId)
     .maybeSingle();
-  if (!emp?.stripe_subscription_id) return;
-  // Conta de cortesia (isenta) não paga assinatura — o Stripe nunca é mexido por
-  // ela (igual ao webhook, PLAN-7 F3). Também evita quebrar a tela Equipe de uma
-  // conta demo cujo `stripe_subscription_id` é de teste.
-  if (emp.isento) return;
+  if (!emp?.stripe_subscription_id) return { ok: true };
+  // Conta de cortesia (isenta) não paga assinatura — nunca mexe no Stripe.
+  if (emp.isento) return { ok: true };
 
   const pPro = pricePro();
   const pAdd = priceFuncionario();
-  if (!pPro || !pAdd) return;
+  if (!pPro || !pAdd) return { ok: true };
 
   let stripe;
   try {
     stripe = obterStripe();
   } catch {
-    return;
+    return { ok: true };
   }
 
-  // "Vagas" = funcionários ATIVOS + convites PENDENTES (ainda não aceitos e não
-  // expirados). Assim convidar o 3º já cobra o extra na hora; cancelar o convite
-  // ou desativar o funcionário baixa o extra — mas o PLANO não muda.
-  const [ativosRes, pendentesRes] = await Promise.all([
-    service
-      .from("membros")
-      .select("id", { count: "exact", head: true })
-      .eq("empresa_id", empresaId)
-      .in("papel", PAPEIS_PAGOS)
-      .eq("ativo", true),
-    service
-      .from("convites")
-      .select("id", { count: "exact", head: true })
-      .eq("empresa_id", empresaId)
-      .in("papel", PAPEIS_PAGOS)
-      .eq("usado", false)
-      .gt("expira_em", new Date().toISOString()),
-  ]);
-  const vagas = (ativosRes.count ?? 0) + (pendentesRes.count ?? 0);
-  const adicionais = adicionaisPorFuncionarios(vagas);
+  const { count } = await service
+    .from("membros")
+    .select("id", { count: "exact", head: true })
+    .eq("empresa_id", empresaId)
+    .in("papel", PAPEIS_PAGOS)
+    .eq("ativo", true);
+  const adicionais = adicionaisPorFuncionarios(count ?? 0);
 
-  // Best-effort: um erro do Stripe (assinatura inexistente/de teste, rede, chave
-  // trocada) NUNCA pode quebrar ativar/desativar/excluir funcionário. Se falhar,
-  // o webhook `subscription.updated` reconcilia a quantidade depois.
+  let sub;
   try {
-    const sub = await stripe.subscriptions.retrieve(emp.stripe_subscription_id);
-    // Só mexe em assinatura PRO. No Básico não há adicionais, e o plano só troca
-    // na Conta — nunca por conta do nº de funcionários.
-    if (!sub.items.data.some((i) => i.price.id === pPro)) return;
-
-    const itemAdd = sub.items.data.find((i) => i.price.id === pAdd);
-
-    if (adicionais > 0) {
-      if (itemAdd) {
-        if ((itemAdd.quantity ?? 0) !== adicionais) {
-          await stripe.subscriptions.update(emp.stripe_subscription_id, {
-            items: [{ id: itemAdd.id, quantity: adicionais }],
-            proration_behavior: "create_prorations",
-          });
-        }
-      } else {
-        await stripe.subscriptions.update(emp.stripe_subscription_id, {
-          items: [{ price: pAdd, quantity: adicionais }],
-          proration_behavior: "create_prorations",
-        });
-      }
-    } else if (itemAdd) {
-      await stripe.subscriptions.update(emp.stripe_subscription_id, {
-        items: [{ id: itemAdd.id, deleted: true }],
-        proration_behavior: "create_prorations",
-      });
+    sub = await stripe.subscriptions.retrieve(emp.stripe_subscription_id);
+  } catch (err) {
+    // Assinatura sumida/de teste ou erro de rede: não quebra a tela de equipe.
+    if (!assinaturaSumiu(err)) {
+      console.error("sincronizarAssinaturaFuncionarios: falha ao ler a assinatura", err);
     }
-    // Não escreve `empresas.plano`: o item PRO fica intacto, então o webhook
-    // `subscription.updated` mantém `plano = "pro"`.
-  } catch {
-    // ignora — a operação de equipe segue normalmente.
+    return { ok: true };
   }
+
+  return ajustarAdicionaisNoStripe(
+    stripe,
+    emp.stripe_subscription_id,
+    sub,
+    pPro,
+    pAdd,
+    adicionais,
+    true,
+  );
+}
+
+/**
+ * Cobra NA HORA o assento do funcionário/gerente que vai ACEITAR o convite, se
+ * ele for um extra pago (3º em diante). Chamado ANTES de criar a conta: se o
+ * cartão do patrão for recusado, devolve `{ ok: false }` e o aceite é ABORTADO
+ * (a pessoa não entra e a oficina NÃO é bloqueada — o dono regulariza o cartão e
+ * ela tenta de novo). Conta isenta / sem assinatura / assento incluso: não cobra.
+ */
+export async function cobrarAssentoExtraNoAceite(
+  empresaId: string,
+): Promise<Resultado> {
+  const service = criarClienteServico();
+  const { data: emp } = await service
+    .from("empresas")
+    .select("id, stripe_subscription_id, isento")
+    .eq("id", empresaId)
+    .maybeSingle();
+  if (!emp?.stripe_subscription_id || emp.isento) return { ok: true };
+
+  const pPro = pricePro();
+  const pAdd = priceFuncionario();
+  if (!pPro || !pAdd) return { ok: true };
+
+  const { count } = await service
+    .from("membros")
+    .select("id", { count: "exact", head: true })
+    .eq("empresa_id", empresaId)
+    .in("papel", PAPEIS_PAGOS)
+    .eq("ativo", true);
+  const atuais = count ?? 0;
+  // O assento só é pago se, DEPOIS desta pessoa entrar, passar dos 2 inclusos.
+  const adicionaisDepois = adicionaisPorFuncionarios(atuais + 1);
+  const adicionaisAntes = adicionaisPorFuncionarios(atuais);
+  if (adicionaisDepois === adicionaisAntes) return { ok: true };
+
+  let stripe;
+  try {
+    stripe = obterStripe();
+  } catch {
+    return { ok: true };
+  }
+
+  let sub;
+  try {
+    sub = await stripe.subscriptions.retrieve(emp.stripe_subscription_id);
+  } catch (err) {
+    if (!assinaturaSumiu(err)) {
+      console.error("cobrarAssentoExtraNoAceite: falha ao ler a assinatura", err);
+    }
+    return { ok: true };
+  }
+
+  return ajustarAdicionaisNoStripe(
+    stripe,
+    emp.stripe_subscription_id,
+    sub,
+    pPro,
+    pAdd,
+    adicionaisDepois,
+    true,
+  );
 }
