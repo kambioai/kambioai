@@ -52,6 +52,19 @@ async function contarFuncionariosAtivos(
 }
 
 /**
+ * `true` quando o erro do Stripe é "recurso não existe" (code `resource_missing`)
+ * — ex.: a assinatura foi cancelada/apagada no Stripe, mas o id ficou guardado
+ * no banco. Serve pra o app se curar sozinho em vez de quebrar.
+ */
+function assinaturaSumiu(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    (err as { code?: string }).code === "resource_missing"
+  );
+}
+
+/**
  * Abre o Checkout do Stripe para assinar (só o patrão).
  * - `plano`: plano escolhido no onboarding (Básico/PRO). Sem ele, deriva do nº
  *   de funcionários ativos (usado na re-assinatura pela Conta).
@@ -227,7 +240,25 @@ export async function atualizarParaPro(): Promise<Resultado> {
     return { ok: false, erro: "Pagamento indisponível no momento." };
   }
 
-  const sub = await stripe.subscriptions.retrieve(emp.stripe_subscription_id);
+  let sub;
+  try {
+    sub = await stripe.subscriptions.retrieve(emp.stripe_subscription_id);
+  } catch (err) {
+    if (assinaturaSumiu(err)) {
+      // A assinatura não existe mais no Stripe: limpa o id órfão pra não quebrar
+      // de novo e pede pra assinar.
+      await criarClienteServico()
+        .from("empresas")
+        .update({ stripe_subscription_id: null })
+        .eq("id", membro.empresaId);
+      return {
+        ok: false,
+        erro: "Sua assinatura não está mais ativa no Stripe. Assine de novo pra mudar de plano.",
+      };
+    }
+    console.error("atualizarParaPro: falha ao ler a assinatura no Stripe", err);
+    return { ok: false, erro: "Não consegui mudar o plano agora. Tente de novo." };
+  }
   if (sub.items.data.some((i) => i.price.id === pPro)) {
     // Já é PRO.
     await criarClienteServico()
@@ -293,7 +324,23 @@ export async function rebaixarParaBasico(): Promise<Resultado> {
   }
 
   const svc = criarClienteServico();
-  const sub = await stripe.subscriptions.retrieve(emp.stripe_subscription_id);
+  let sub;
+  try {
+    sub = await stripe.subscriptions.retrieve(emp.stripe_subscription_id);
+  } catch (err) {
+    if (assinaturaSumiu(err)) {
+      await svc
+        .from("empresas")
+        .update({ stripe_subscription_id: null })
+        .eq("id", membro.empresaId);
+      return {
+        ok: false,
+        erro: "Sua assinatura não está mais ativa no Stripe. Assine de novo pra mudar de plano.",
+      };
+    }
+    console.error("rebaixarParaBasico: falha ao ler a assinatura no Stripe", err);
+    return { ok: false, erro: "Não consegui mudar o plano agora. Tente de novo." };
+  }
   const temBasico = sub.items.data.some((i) => i.price.id === pBasico);
   const temPro = pPro ? sub.items.data.some((i) => i.price.id === pPro) : false;
 
