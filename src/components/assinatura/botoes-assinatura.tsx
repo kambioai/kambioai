@@ -11,13 +11,20 @@ function useIr(acao: () => Promise<{ ok: boolean; url?: string; erro?: string }>
   async function ir() {
     setErro(null);
     setOcupado(true);
-    const r = await acao();
-    if (!r.ok || !r.url) {
-      setErro(r.erro ?? "Não consegui abrir. Tente de novo.");
+    try {
+      const r = await acao();
+      if (!r.ok || !r.url) {
+        setErro(r.erro ?? "Não consegui abrir. Tente de novo.");
+        setOcupado(false);
+        return;
+      }
+      // Sucesso: navega pra fora (não reseta `ocupado`).
+      window.location.assign(r.url);
+    } catch {
+      // A ação de servidor estourou: não deixa o botão preso em "Abrindo...".
+      setErro("Não consegui abrir. Tente de novo.");
       setOcupado(false);
-      return;
     }
-    window.location.assign(r.url);
   }
   return { erro, ocupado, ir };
 }

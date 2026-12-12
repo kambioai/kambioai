@@ -253,14 +253,21 @@ export function OnboardingWizard({
   async function assinarPlano(p: Plano) {
     setErro(null);
     setOcupado(true);
-    const r = await criarAssinatura({ plano: p, retorno: "/comecar" });
-    if (!r.ok) {
+    try {
+      const r = await criarAssinatura({ plano: p, retorno: "/comecar" });
+      if (!r.ok) {
+        setOcupado(false);
+        setErro(r.erro);
+        return;
+      }
+      // Vai pro Checkout do Stripe; volta pra /comecar já ativo. Não reseta
+      // `ocupado` no sucesso — a página já está navegando pra fora.
+      window.location.assign(r.url);
+    } catch {
+      // Se a ação de servidor estourar, não deixa o botão preso em "Abrindo...".
       setOcupado(false);
-      setErro(r.erro);
-      return;
+      setErro("Não consegui abrir o pagamento. Tente de novo.");
     }
-    // Vai pro Checkout do Stripe; volta pra /comecar já ativo.
-    window.location.assign(r.url);
   }
 
   // ----- passo 5: equipe -----
