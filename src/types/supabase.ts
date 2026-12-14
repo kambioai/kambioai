@@ -1420,6 +1420,17 @@ export type Database = {
         }
         Returns: string
       }
+      adicionar_item_funcionario: {
+        Args: {
+          p_nome: string
+          p_tipo: Database["public"]["Enums"]["tipo_item"]
+          p_preco: number
+          p_estoque: number
+          p_estoque_minimo: number
+          p_descricao: string | null
+        }
+        Returns: string
+      }
       historico_os: {
         Args: never
         Returns: {

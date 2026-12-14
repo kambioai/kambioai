@@ -53,6 +53,40 @@ const varianteFuncSchema = z.object({
   estoqueMinimo: z.number().int().min(0),
 });
 
+// PLAN-7: o funcionário também CADASTRA item no catálogo (produto/serviço) —
+// mesma tela do patrão, mas SEM custo (CLAUDE.md §11). Só inclusão: ele não
+// edita preço nem exclui item. A escrita passa pelo RPC SECURITY DEFINER
+// `adicionar_item_funcionario`, que grava com custo = 0 (o patrão/gerente
+// preenche depois). A IA nunca encosta aqui — isto é cadastro manual.
+const itemFuncSchema = z.object({
+  nome: z.string().min(1, "Informe o nome do item."),
+  tipo: z.enum(["produto", "servico"]),
+  precoCentavos: z.number().int().min(0),
+  estoque: z.number().int().min(0),
+  estoqueMinimo: z.number().int().min(0),
+  descricao: z.string().nullable().default(null),
+});
+
+export async function adicionarItemFuncionario(
+  entrada: z.infer<typeof itemFuncSchema>,
+): Promise<Resultado> {
+  const parsed = itemFuncSchema.safeParse(entrada);
+  if (!parsed.success) return { ok: false, erro: "Dados do item inválidos." };
+  const d = parsed.data;
+
+  const sb = await criarClienteServidor();
+  const { error } = await sb.rpc("adicionar_item_funcionario", {
+    p_nome: d.nome.trim(),
+    p_tipo: d.tipo,
+    p_preco: d.precoCentavos,
+    p_estoque: d.estoque,
+    p_estoque_minimo: d.estoqueMinimo,
+    p_descricao: d.descricao,
+  });
+  if (error) return { ok: false, erro: "Não consegui adicionar o item." };
+  return { ok: true };
+}
+
 export async function salvarVarianteFuncionario(
   entrada: z.infer<typeof varianteFuncSchema>,
 ): Promise<Resultado> {
