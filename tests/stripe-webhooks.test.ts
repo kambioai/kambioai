@@ -151,4 +151,116 @@ d("webhook do Stripe (assinatura + status)", () => {
     expect(dep2?.status_assinatura).toBe("ativa");
     expect(dep2?.inadimplente_desde).toBeNull();
   });
+
+  it("cancelamento agendado (cancel_at_period_end) corta o acesso na hora", async () => {
+    const a = admin();
+    const cid = `cus_cape_${Date.now()}`;
+    const { data: emp } = await a
+      .from("empresas")
+      .insert({
+        nome: "Oficina Cancelar",
+        segmento: "oficina_moto",
+        status_assinatura: "ativa",
+        stripe_customer_id: cid,
+      })
+      .select("id")
+      .single();
+    if (!emp) throw new Error("não criei a empresa de teste");
+    empresas.push(emp.id);
+
+    // status segue `active`, mas agendado pra cancelar → política do dono: corta já.
+    const r = await enviar({
+      id: "evt_cape",
+      object: "event",
+      type: "customer.subscription.updated",
+      data: {
+        object: {
+          id: "sub_cape",
+          object: "subscription",
+          status: "active",
+          cancel_at_period_end: true,
+          customer: cid,
+          items: { data: [] },
+          metadata: {},
+        },
+      },
+    });
+    expect(r.status).toBe(200);
+    const { data: dep } = await a
+      .from("empresas")
+      .select("status_assinatura, cancelada_em")
+      .eq("id", emp.id)
+      .single();
+    expect(dep?.status_assinatura).toBe("cancelada");
+    expect(dep?.cancelada_em).toBeTruthy();
+  });
+
+  it("reembolso total corta o acesso; parcial não mexe", async () => {
+    const a = admin();
+    const cid = `cus_ref_${Date.now()}`;
+    // Sem stripe_subscription_id: o handler não chama a API do Stripe.
+    const { data: emp } = await a
+      .from("empresas")
+      .insert({
+        nome: "Oficina Reembolso",
+        segmento: "oficina_moto",
+        status_assinatura: "ativa",
+        stripe_customer_id: cid,
+      })
+      .select("id")
+      .single();
+    if (!emp) throw new Error("não criei a empresa de teste");
+    empresas.push(emp.id);
+
+    // Reembolso PARCIAL: nada muda.
+    const parcial = await enviar({
+      id: "evt_ref_parcial",
+      object: "event",
+      type: "charge.refunded",
+      data: {
+        object: {
+          id: "ch_1",
+          object: "charge",
+          customer: cid,
+          amount: 1000,
+          amount_refunded: 400,
+          refunded: false,
+          metadata: {},
+        },
+      },
+    });
+    expect(parcial.status).toBe(200);
+    const { data: dep0 } = await a
+      .from("empresas")
+      .select("status_assinatura")
+      .eq("id", emp.id)
+      .single();
+    expect(dep0?.status_assinatura).toBe("ativa");
+
+    // Reembolso TOTAL: cancela.
+    const total = await enviar({
+      id: "evt_ref_total",
+      object: "event",
+      type: "charge.refunded",
+      data: {
+        object: {
+          id: "ch_2",
+          object: "charge",
+          customer: cid,
+          amount: 1000,
+          amount_refunded: 1000,
+          refunded: true,
+          metadata: {},
+        },
+      },
+    });
+    expect(total.status).toBe(200);
+    const { data: dep1 } = await a
+      .from("empresas")
+      .select("status_assinatura, cancelada_em")
+      .eq("id", emp.id)
+      .single();
+    expect(dep1?.status_assinatura).toBe("cancelada");
+    expect(dep1?.cancelada_em).toBeTruthy();
+  });
 });

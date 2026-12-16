@@ -119,7 +119,14 @@ export async function POST(req: Request) {
           plano: planoDaAssinatura(sub),
           stripe_subscription_id: sub.id,
         };
-        if (sub.status === "active" || sub.status === "trialing") {
+        if (sub.cancel_at_period_end) {
+          // Política do dono: cancelar CORTA NA HORA. Mesmo quando o painel do
+          // Stripe agenda o cancelamento "ao fim do período" (status segue
+          // `active` + `cancel_at_period_end=true`), bloqueamos já — à prova de
+          // clique errado. (Reativar no Stripe limpa o flag e volta a ativa.)
+          campos.status_assinatura = "cancelada";
+          campos.cancelada_em = new Date().toISOString(); // base do churn
+        } else if (sub.status === "active" || sub.status === "trialing") {
           campos.status_assinatura = "ativa";
           campos.inadimplente_desde = null;
           campos.cancelada_em = null; // reativou: limpa o churn
@@ -194,6 +201,46 @@ export async function POST(req: Request) {
           await notificarPagamentoRecusado(empresaId);
         }
       }
+      break;
+    }
+
+    case "charge.refunded": {
+      const ch = evento.data.object as Stripe.Charge;
+      // Só reembolso TOTAL corta o acesso (reembolso parcial não cancela).
+      const totalmenteReembolsado =
+        ch.refunded === true ||
+        (typeof ch.amount === "number" &&
+          typeof ch.amount_refunded === "number" &&
+          ch.amount_refunded >= ch.amount &&
+          ch.amount > 0);
+      if (!totalmenteReembolsado) break;
+
+      const empresaId = await acharEmpresaId(
+        service,
+        typeof ch.customer === "string" ? ch.customer : ch.customer?.id,
+        ch.metadata?.empresa_id,
+      );
+      if (!empresaId || (await empresaIsenta(service, empresaId))) break;
+
+      // Cancela a assinatura no Stripe (se ainda houver uma ativa) — best-effort:
+      // o `subscription.deleted` que isso dispara reconfirma o status. Marcamos
+      // `cancelada` já aqui pra cortar o acesso na hora (política do dono).
+      const { data: emp } = await service
+        .from("empresas")
+        .select("stripe_subscription_id")
+        .eq("id", empresaId)
+        .maybeSingle();
+      if (emp?.stripe_subscription_id) {
+        try {
+          await obterStripe().subscriptions.cancel(emp.stripe_subscription_id);
+        } catch {
+          // Já cancelada/sumida no Stripe: segue e marca cancelada no banco.
+        }
+      }
+      await aplicar(service, empresaId, {
+        status_assinatura: "cancelada",
+        cancelada_em: new Date().toISOString(),
+      });
       break;
     }
 
