@@ -49,8 +49,12 @@ self.addEventListener("push", (event) => {
   const titulo = dados.titulo || "Kambio";
   const opcoes = {
     body: dados.corpo || "",
+    // icon: imagem grande da notificação → logo colorida.
     icon: "/icons/icon-192.png",
-    badge: "/icons/icon-192.png",
+    // badge: ícone pequeno da barra de status (Android). Tem que ser a SILHUETA
+    // monocromática (fundo transparente) — o Android usa só o alpha e pinta de
+    // branco. Com a logo colorida aqui, virava um quadrado branco.
+    badge: "/icons/badge-96.png",
     tag: dados.tag || undefined,
     data: { url: dados.url || "/" },
   };
