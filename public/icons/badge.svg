@@ -1,0 +1,10 @@
+<svg viewBox="121 120 272 272" xmlns="http://www.w3.org/2000/svg">
+  <!-- Badge do push (Android): só a SILHUETA do "K" em branco, fundo
+       TRANSPARENTE. O Android usa apenas o canal alpha e pinta de branco na
+       barra de status — por isso nada de fundo nem de cores. -->
+  <g fill="#FFFFFF">
+    <rect x="150" y="140" width="52" height="232" rx="6"/>
+    <polygon points="202,256 322,140 364,140 232,272"/>
+    <polygon points="232,246 364,372 322,372 202,262"/>
+  </g>
+</svg>

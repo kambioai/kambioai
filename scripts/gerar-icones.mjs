@@ -9,6 +9,16 @@ const aqui = dirname(fileURLToPath(import.meta.url));
 const pastaIcones = join(aqui, "..", "public", "icons");
 const svg = await readFile(join(pastaIcones, "icon.svg"));
 
+// Badge do push (Android): silhueta do "K" em branco, fundo transparente. O
+// Android usa só o alpha e pinta de branco na barra de status — se usarmos a
+// logo colorida (opaca), ele vira um quadrado branco. 96px é o tamanho sugerido.
+const badgeSvg = await readFile(join(pastaIcones, "badge.svg"));
+await sharp(badgeSvg)
+  .resize(96, 96, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+  .png()
+  .toFile(join(pastaIcones, "badge-96.png"));
+console.log("gerado: badge-96.png");
+
 /** @type {{nome: string, tamanho: number, maskable?: boolean}[]} */
 const alvos = [
   { nome: "icon-192.png", tamanho: 192 },
