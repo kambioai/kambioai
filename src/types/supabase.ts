@@ -1431,6 +1431,10 @@ export type Database = {
         }
         Returns: string
       }
+      importar_catalogo: {
+        Args: { p_itens: Json }
+        Returns: Json
+      }
       historico_os: {
         Args: never
         Returns: {

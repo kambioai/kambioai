@@ -9,6 +9,7 @@ import { ModalConfirmacao } from "@/components/ui/modal-confirmacao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { VariantesItem } from "@/components/estoque/variantes-item";
+import { ImportarPlanilha } from "@/components/estoque/importar-planilha";
 import { adicionarItem, atualizarItem, removerItem } from "@/server/catalogo";
 import { definirSkuAtivo } from "@/server/variantes";
 import type { ItemCatalogoMock } from "@/lib/mock";
@@ -209,6 +210,11 @@ export function GerenciarEstoque({
           <Plus className="h-5 w-5" aria-hidden="true" />
           Adicionar
         </Button>
+      </div>
+
+      {/* PLAN-8: migrar catálogo/estoque de outro sistema por planilha. */}
+      <div className="flex">
+        <ImportarPlanilha />
       </div>
 
       {erro ? (
