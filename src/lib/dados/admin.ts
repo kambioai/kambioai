@@ -500,7 +500,7 @@ export async function lerPlanosAdmin(): Promise<PlanosAdmin> {
   const { data: cuponsRaw } = await svc
     .from("cupons")
     .select(
-      "id, codigo, descricao, percentual, valor_centavos, meses, duracao, usos, validade, ativo",
+      "id, codigo, descricao, percentual, valor_centavos, meses, duracao, usos, max_usos, validade, ativo",
     )
     .order("ativo", { ascending: false })
     .order("criado_em", { ascending: false });
@@ -515,6 +515,7 @@ export async function lerPlanosAdmin(): Promise<PlanosAdmin> {
       meses: c.meses,
     }),
     usos: c.usos,
+    maxUsos: c.max_usos ?? null,
     validade: c.validade
       ? new Date(c.validade).toLocaleDateString("pt-BR")
       : "Sem validade",

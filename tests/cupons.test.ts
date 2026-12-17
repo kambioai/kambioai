@@ -55,6 +55,38 @@ describe("cupons: helpers puros", () => {
     expect(p.coupon.duration_in_months).toBe(3);
   });
 
+  it("limite de usos vira max_redemptions (e sem limite fica indefinido)", () => {
+    const comLimite = montarParamsCupom({
+      codigo: "TESTAR",
+      descricao: "30 oficinas",
+      tipo: "percentual",
+      percentual: 100,
+      duracao: "once",
+      maxUsos: 30,
+    });
+    expect(comLimite.maxRedemptions).toBe(30);
+
+    const semLimite = montarParamsCupom({
+      codigo: "ILIMITADO",
+      descricao: "sem teto",
+      tipo: "percentual",
+      percentual: 10,
+      duracao: "once",
+    });
+    expect(semLimite.maxRedemptions).toBeUndefined();
+
+    expect(() =>
+      montarParamsCupom({
+        codigo: "ZERO",
+        descricao: "x",
+        tipo: "percentual",
+        percentual: 10,
+        duracao: "once",
+        maxUsos: 0,
+      }),
+    ).toThrow();
+  });
+
   it("validade vira expires_at (unix futuro)", () => {
     const p = montarParamsCupom({
       codigo: "X",

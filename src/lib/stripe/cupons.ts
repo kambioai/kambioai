@@ -22,6 +22,8 @@ export interface EntradaCupom {
   meses?: number | null;
   /** Validade do código (YYYY-MM-DD) ou null para sem validade. */
   validade?: string | null;
+  /** Limite de usos (quantas assinaturas podem aplicar). null = ilimitado. */
+  maxUsos?: number | null;
 }
 
 export interface ParamsCupomStripe {
@@ -30,6 +32,8 @@ export interface ParamsCupomStripe {
   code: string;
   /** Unix (segundos) de expiração do código, quando há validade. */
   expiresAt?: number;
+  /** Limite de resgates do promotion code (quando há teto de usos). */
+  maxRedemptions?: number;
 }
 
 /**
@@ -83,6 +87,11 @@ export function montarParamsCupom(e: EntradaCupom): ParamsCupomStripe {
     // Fim do dia da validade no fuso de Brasília (o código vale até o fim do dia).
     const ts = Math.floor(new Date(`${e.validade}T23:59:59-03:00`).getTime() / 1000);
     if (!Number.isNaN(ts)) params.expiresAt = ts;
+  }
+
+  if (e.maxUsos != null) {
+    if (e.maxUsos < 1) throw new Error("A quantidade de usos deve ser pelo menos 1.");
+    params.maxRedemptions = Math.floor(e.maxUsos);
   }
 
   return params;

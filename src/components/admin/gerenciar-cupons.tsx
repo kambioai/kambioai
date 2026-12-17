@@ -29,6 +29,7 @@ export function GerenciarCupons({ cupons }: { cupons: Cupom[] }) {
   const [duracao, setDuracao] = useState<DuracaoCupom>("once");
   const [meses, setMeses] = useState("");
   const [validade, setValidade] = useState("");
+  const [maxUsos, setMaxUsos] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [processando, setProcessando] = useState<string | null>(null);
@@ -43,6 +44,7 @@ export function GerenciarCupons({ cupons }: { cupons: Cupom[] }) {
     setDuracao("once");
     setMeses("");
     setValidade("");
+    setMaxUsos("");
   }
 
   async function criar() {
@@ -58,6 +60,7 @@ export function GerenciarCupons({ cupons }: { cupons: Cupom[] }) {
       duracao,
       meses: duracao === "repeating" ? Number(meses) : null,
       validade: validade || null,
+      maxUsos: maxUsos.trim() ? Number(maxUsos) : null,
     });
     setOcupado(false);
     if (!r.ok) {
@@ -261,6 +264,26 @@ export function GerenciarCupons({ cupons }: { cupons: Cupom[] }) {
             </div>
           ) : null}
 
+          <div className="space-y-1.5">
+            <label htmlFor="cup-maxusos" className="block text-legenda font-medium text-texto">
+              Quantidade de usos (opcional)
+            </label>
+            <input
+              id="cup-maxusos"
+              type="number"
+              min={1}
+              step="1"
+              value={maxUsos}
+              onChange={(e) => setMaxUsos(e.target.value)}
+              placeholder="Ex.: 30 — deixe vazio para ilimitado"
+              className={inputCls}
+            />
+            <p className="text-[11px] text-texto-secundario">
+              Quantas assinaturas podem usar este cupom. Ao atingir o total, ele
+              para de valer sozinho. Vazio = sem limite.
+            </p>
+          </div>
+
           <div className="flex gap-2">
             <Button className="flex-1" onClick={criar} disabled={ocupado || !podeSalvar}>
               {ocupado ? "Criando no Stripe..." : "Criar cupom"}
@@ -307,7 +330,9 @@ export function GerenciarCupons({ cupons }: { cupons: Cupom[] }) {
             </div>
             <div className="flex items-center gap-3">
               <div className="text-right text-legenda text-texto-secundario">
-                <p>{c.usos} usos</p>
+                <p>
+                  {c.maxUsos != null ? `${c.usos} / ${c.maxUsos} usos` : `${c.usos} usos`}
+                </p>
                 <p>Validade: {c.validade}</p>
               </div>
               <div className="flex items-center gap-2">
