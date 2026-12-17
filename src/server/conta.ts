@@ -1,6 +1,7 @@
 "use server";
 
 import { membroAtual } from "@/lib/permissoes";
+import { apagarLoginsOrfaos } from "@/server/exclusao";
 import { obterStripe, stripeConfigurado } from "@/lib/stripe/cliente";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { criarClienteServico } from "@/lib/supabase/service";
@@ -60,26 +61,10 @@ export async function excluirMinhaOficina(confirmacao: string): Promise<Resultad
   }
 
   // "Apagar permanentemente" (LGPD): remove também o login de cada pessoa da
-  // oficina — mas só se ela não pertencer a OUTRA oficina e não for admin do
-  // SaaS (senão derrubaria um acesso ainda em uso). Best-effort: uma falha aqui
-  // não desfaz a exclusão dos dados, que é o essencial.
-  for (const usuarioId of usuarios) {
-    const { count: aindaMembro } = await service
-      .from("membros")
-      .select("id", { count: "exact", head: true })
-      .eq("usuario_id", usuarioId);
-    if ((aindaMembro ?? 0) > 0) continue;
-    const { count: ehAdmin } = await service
-      .from("admins")
-      .select("usuario_id", { count: "exact", head: true })
-      .eq("usuario_id", usuarioId);
-    if ((ehAdmin ?? 0) > 0) continue;
-    try {
-      await service.auth.admin.deleteUser(usuarioId);
-    } catch {
-      // segue: o dado da oficina já foi removido
-    }
-  }
+  // oficina (patrão, funcionários E gerentes) — mas só se ela não pertencer a
+  // OUTRA oficina e não for admin do SaaS (senão derrubaria um acesso ainda em
+  // uso). Best-effort: uma falha aqui não desfaz a exclusão dos dados.
+  await apagarLoginsOrfaos(service, usuarios);
 
   // Encerra a sessão: a conta não tem mais oficina.
   await sb.auth.signOut();
