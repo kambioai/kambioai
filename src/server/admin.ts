@@ -205,6 +205,7 @@ const cupomSchema = z
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .nullable()
       .optional(),
+    maxUsos: z.number().int().min(1).max(100000).nullable().optional(),
   })
   .refine((e) => e.tipo !== "percentual" || (e.percentual ?? 0) >= 1, {
     message: "Informe o percentual do desconto.",
@@ -225,6 +226,7 @@ export interface EntradaCupomAcao {
   duracao: DuracaoCupom;
   meses?: number | null;
   validade?: string | null;
+  maxUsos?: number | null;
 }
 
 /**
@@ -253,6 +255,7 @@ export async function criarCupom(entrada: EntradaCupomAcao): Promise<Resultado> 
       duracao: e.duracao,
       meses: e.meses,
       validade: e.validade,
+      maxUsos: e.maxUsos,
     });
   } catch (err) {
     return { ok: false, erro: err instanceof Error ? err.message : "Dados inválidos." };
@@ -277,6 +280,7 @@ export async function criarCupom(entrada: EntradaCupomAcao): Promise<Resultado> 
         promotion: { type: "coupon", coupon: coupon.id },
         code: params.code,
         ...(params.expiresAt ? { expires_at: params.expiresAt } : {}),
+        ...(params.maxRedemptions ? { max_redemptions: params.maxRedemptions } : {}),
       });
       promoId = promo.id;
     } catch (errPromo) {
@@ -311,6 +315,7 @@ export async function criarCupom(entrada: EntradaCupomAcao): Promise<Resultado> 
     meses: e.duracao === "repeating" ? e.meses : null,
     duracao: e.duracao,
     validade: e.validade ?? null,
+    max_usos: e.maxUsos ?? null,
     stripe_coupon_id: couponId,
     stripe_promo_id: promoId,
   });

@@ -83,6 +83,8 @@ export interface Cupom {
   descricao: string;
   desconto: string;
   usos: number;
+  /** Teto de usos definido pelo admin; null = ilimitado. */
+  maxUsos: number | null;
   validade: string;
   /** Cupom ligado (vale no checkout) ou desligado. */
   ativo: boolean;
@@ -95,6 +97,7 @@ export const cuponsMock: Cupom[] = [
     descricao: "50% nos 3 primeiros meses",
     desconto: "50% por 3 meses",
     usos: 8,
+    maxUsos: 30,
     validade: "31/12/2026",
     ativo: true,
   },
@@ -104,6 +107,7 @@ export const cuponsMock: Cupom[] = [
     descricao: "1 mês grátis por indicação",
     desconto: "100% no 1º mês",
     usos: 3,
+    maxUsos: null,
     validade: "Sem validade",
     ativo: true,
   },

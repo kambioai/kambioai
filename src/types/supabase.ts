@@ -355,6 +355,7 @@ export type Database = {
           descricao: string
           duracao: string
           id: string
+          max_usos: number | null
           meses: number | null
           percentual: number | null
           stripe_coupon_id: string | null
@@ -370,6 +371,7 @@ export type Database = {
           descricao: string
           duracao?: string
           id?: string
+          max_usos?: number | null
           meses?: number | null
           percentual?: number | null
           stripe_coupon_id?: string | null
@@ -385,6 +387,7 @@ export type Database = {
           descricao?: string
           duracao?: string
           id?: string
+          max_usos?: number | null
           meses?: number | null
           percentual?: number | null
           stripe_coupon_id?: string | null
