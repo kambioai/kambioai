@@ -1,0 +1,4 @@
+produto;tipo;marca;modelo;ano_de;ano_ate;motor;codigo;custo;preco;estoque;estoque_minimo
+Pastilha de freio;produto;Bosch;Gol;2010;2016;1.0;BB1234;45,00;90,00;10;2
+Pastilha de freio;produto;Bosch;Onix;2017;2023;1.4;BB5678;50,00;95,00;8;2
+Filtro de ar;produto;Tecfil;Gol;2010;2016;1.0;ARL1020;18,00;39,00;12;3
