@@ -1,0 +1,122 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+
+import {
+  gerarApiKey,
+  gerarSegredoWebhook,
+  hashChave,
+  prefixoVisivel,
+} from "@/lib/fiscal/credenciais";
+import { membroAtual } from "@/lib/permissoes";
+import { criarClienteServico } from "@/lib/supabase/service";
+import {
+  configFiscalSchema,
+  type ConfigFiscalInput,
+} from "@/lib/validacao/fiscal";
+
+// PLAN-9 Fase 3 — Config da integração fiscal. Escrita sensível (CLAUDE.md §3):
+// roda no SERVIDOR, só GESTOR (patrão OU gerente). A barreira é dupla — aqui no
+// servidor E na RLS (fiscal_config escreve = e_gestor; fiscal_segredos só
+// service-role). Usa a service role porque grava o HASH das chaves.
+
+type Resultado = { ok: true } | { ok: false; erro: string };
+
+async function gestorAtual(): Promise<
+  { ok: true; empresaId: string } | { ok: false; erro: string }
+> {
+  const membro = await membroAtual();
+  if (!membro) return { ok: false, erro: "Faça login de novo." };
+  if (membro.papel !== "patrao" && membro.papel !== "gerente") {
+    return { ok: false, erro: "Só o dono ou o gerente mexe na nota fiscal." };
+  }
+  return { ok: true, empresaId: membro.empresaId };
+}
+
+/** Salva a config NÃO-secreta (ativo, modo, webhook, dados do emitente). */
+export async function salvarConfigFiscal(
+  entrada: ConfigFiscalInput,
+): Promise<Resultado> {
+  const parsed = configFiscalSchema.safeParse(entrada);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      erro: parsed.error.issues[0]?.message ?? "Dados inválidos.",
+    };
+  }
+
+  const g = await gestorAtual();
+  if (!g.ok) return g;
+
+  const d = parsed.data;
+  const sb = criarClienteServico();
+  // Upsert por empresa_id (único). Não mexe em api_key_prefix: a geração de
+  // chaves é outra ação; omitir a coluna no upsert preserva o valor atual.
+  const { error } = await sb.from("fiscal_config").upsert(
+    {
+      empresa_id: g.empresaId,
+      ativo: d.ativo,
+      modo: d.modo,
+      webhook_url: d.webhookUrl,
+      cnpj: d.cnpj,
+      inscricao_estadual: d.inscricaoEstadual,
+      inscricao_municipal: d.inscricaoMunicipal,
+      regime_tributario: d.regimeTributario,
+      endereco_cep: d.enderecoCep,
+      endereco_logradouro: d.enderecoLogradouro,
+      endereco_numero: d.enderecoNumero,
+      endereco_bairro: d.enderecoBairro,
+      endereco_municipio: d.enderecoMunicipio,
+      endereco_uf: d.enderecoUf,
+    },
+    { onConflict: "empresa_id" },
+  );
+
+  if (error) return { ok: false, erro: "Não consegui salvar. Tente de novo." };
+
+  revalidatePath("/patrao/conta/nota-fiscal");
+  revalidatePath("/patrao/conta");
+  return { ok: true };
+}
+
+type ResultadoChaves =
+  | { ok: true; apiKey: string; segredoWebhook: string }
+  | { ok: false; erro: string };
+
+/**
+ * Gera (ou troca) a API key + segredo do webhook. Devolve as chaves em claro
+ * UMA vez — a tela mostra pro dono copiar; no banco fica só o hash. Gerar de
+ * novo invalida as anteriores.
+ */
+export async function gerarChavesFiscais(): Promise<ResultadoChaves> {
+  const g = await gestorAtual();
+  if (!g.ok) return g;
+
+  const apiKey = gerarApiKey();
+  const segredoWebhook = gerarSegredoWebhook();
+  const sb = criarClienteServico();
+
+  const { error: erroSegredo } = await sb.from("fiscal_segredos").upsert(
+    {
+      empresa_id: g.empresaId,
+      api_key_hash: hashChave(apiKey),
+      webhook_secret_hash: hashChave(segredoWebhook),
+    },
+    { onConflict: "empresa_id" },
+  );
+  if (erroSegredo) {
+    return { ok: false, erro: "Não consegui gerar as chaves. Tente de novo." };
+  }
+
+  // Garante a linha de config e grava só o prefixo visível da API key.
+  const { error: erroConfig } = await sb.from("fiscal_config").upsert(
+    { empresa_id: g.empresaId, api_key_prefix: prefixoVisivel(apiKey) },
+    { onConflict: "empresa_id" },
+  );
+  if (erroConfig) {
+    return { ok: false, erro: "Não consegui gerar as chaves. Tente de novo." };
+  }
+
+  revalidatePath("/patrao/conta/nota-fiscal");
+  return { ok: true, apiKey, segredoWebhook };
+}

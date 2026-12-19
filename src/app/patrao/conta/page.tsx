@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { FileText } from "lucide-react";
+
 import {
   BotaoAssinar,
   BotaoPortal,
@@ -9,9 +12,11 @@ import { EmpresaEditavel } from "@/components/conta/empresa-editavel";
 import { Suporte } from "@/components/conta/suporte";
 import { BotaoApp } from "@/components/pwa/botao-app";
 import { AtivarPush } from "@/components/push/ativar-push";
+import { Button } from "@/components/ui/button";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { lerAssinatura, lerDadosConta } from "@/lib/dados";
+import { lerConfigFiscal } from "@/lib/fiscal/dados";
 import { membroAtual } from "@/lib/permissoes";
 import type { StatusAssinatura } from "@/lib/stripe/acesso";
 
@@ -33,10 +38,11 @@ const ASSINATURA_ROTULO: Record<
 };
 
 export default async function Conta() {
-  const [{ empresa }, assinatura, membro] = await Promise.all([
+  const [{ empresa }, assinatura, membro, fiscal] = await Promise.all([
     lerDadosConta(),
     lerAssinatura(),
     membroAtual(),
+    lerConfigFiscal(),
   ]);
   const badge = ASSINATURA_ROTULO[assinatura.status];
   // Assinatura, exportação e exclusão são do DONO. O gerente vê a Conta (push,
@@ -96,6 +102,23 @@ export default async function Conta() {
         }}
         editavel={ehPatrao}
       />
+
+      <Cartao>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CartaoTitulo>Nota fiscal</CartaoTitulo>
+            <p className="mt-1 flex items-center gap-2 text-corpo text-texto-secundario">
+              <FileText className="h-4 w-4" aria-hidden="true" />
+              {fiscal.ativo ? "Integração ligada" : "Integração desligada"}
+            </p>
+          </div>
+          <Link href="/patrao/conta/nota-fiscal">
+            <Button variant="secundario" size="sm">
+              Configurar
+            </Button>
+          </Link>
+        </div>
+      </Cartao>
 
       {ehPatrao ? <DadosLgpd /> : null}
 

@@ -1,0 +1,76 @@
+// PLAN-9 Fase 3 — Leitura da config fiscal (server-side).
+//
+// Lê fiscal_config com a identidade do usuário (sob RLS: e_membro lê a config
+// NÃO-secreta; segredo nem passa por aqui — vive em fiscal_segredos, só
+// service-role). Usado pela página de configuração (Server Component).
+
+import "server-only";
+
+import { criarClienteServidor } from "@/lib/supabase/server";
+import type { ModoFiscal, RegimeTributario } from "@/lib/validacao/fiscal";
+
+export interface ConfigFiscalLida {
+  ativo: boolean;
+  modo: ModoFiscal;
+  webhookUrl: string | null;
+  /** Prefixo visível da API key (null = ainda não gerou chaves). */
+  apiKeyPrefix: string | null;
+  cnpj: string | null;
+  inscricaoEstadual: string | null;
+  inscricaoMunicipal: string | null;
+  regimeTributario: RegimeTributario | null;
+  enderecoCep: string | null;
+  enderecoLogradouro: string | null;
+  enderecoNumero: string | null;
+  enderecoBairro: string | null;
+  enderecoMunicipio: string | null;
+  enderecoUf: string | null;
+}
+
+/** Config atual da empresa do usuário, ou os defaults quando ainda não existe. */
+export async function lerConfigFiscal(): Promise<ConfigFiscalLida> {
+  const sb = await criarClienteServidor();
+  const { data } = await sb
+    .from("fiscal_config")
+    .select(
+      "ativo, modo, webhook_url, api_key_prefix, cnpj, inscricao_estadual, inscricao_municipal, regime_tributario, endereco_cep, endereco_logradouro, endereco_numero, endereco_bairro, endereco_municipio, endereco_uf",
+    )
+    .limit(1)
+    .maybeSingle();
+
+  if (!data) {
+    return {
+      ativo: false,
+      modo: "ambos",
+      webhookUrl: null,
+      apiKeyPrefix: null,
+      cnpj: null,
+      inscricaoEstadual: null,
+      inscricaoMunicipal: null,
+      regimeTributario: null,
+      enderecoCep: null,
+      enderecoLogradouro: null,
+      enderecoNumero: null,
+      enderecoBairro: null,
+      enderecoMunicipio: null,
+      enderecoUf: null,
+    };
+  }
+
+  return {
+    ativo: data.ativo,
+    modo: data.modo,
+    webhookUrl: data.webhook_url,
+    apiKeyPrefix: data.api_key_prefix,
+    cnpj: data.cnpj,
+    inscricaoEstadual: data.inscricao_estadual,
+    inscricaoMunicipal: data.inscricao_municipal,
+    regimeTributario: (data.regime_tributario as RegimeTributario | null) ?? null,
+    enderecoCep: data.endereco_cep,
+    enderecoLogradouro: data.endereco_logradouro,
+    enderecoNumero: data.endereco_numero,
+    enderecoBairro: data.endereco_bairro,
+    enderecoMunicipio: data.endereco_municipio,
+    enderecoUf: data.endereco_uf,
+  };
+}
