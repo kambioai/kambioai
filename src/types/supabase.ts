@@ -572,6 +572,178 @@ export type Database = {
           },
         ]
       }
+      fiscal_config: {
+        Row: {
+          ativo: boolean
+          api_key_prefix: string | null
+          atualizado_em: string
+          cnpj: string | null
+          criado_em: string
+          empresa_id: string
+          endereco_bairro: string | null
+          endereco_cep: string | null
+          endereco_logradouro: string | null
+          endereco_municipio: string | null
+          endereco_numero: string | null
+          endereco_uf: string | null
+          id: string
+          inscricao_estadual: string | null
+          inscricao_municipal: string | null
+          modo: Database["public"]["Enums"]["fiscal_modo"]
+          regime_tributario: string | null
+          webhook_url: string | null
+        }
+        Insert: {
+          ativo?: boolean
+          api_key_prefix?: string | null
+          atualizado_em?: string
+          cnpj?: string | null
+          criado_em?: string
+          empresa_id: string
+          endereco_bairro?: string | null
+          endereco_cep?: string | null
+          endereco_logradouro?: string | null
+          endereco_municipio?: string | null
+          endereco_numero?: string | null
+          endereco_uf?: string | null
+          id?: string
+          inscricao_estadual?: string | null
+          inscricao_municipal?: string | null
+          modo?: Database["public"]["Enums"]["fiscal_modo"]
+          regime_tributario?: string | null
+          webhook_url?: string | null
+        }
+        Update: {
+          ativo?: boolean
+          api_key_prefix?: string | null
+          atualizado_em?: string
+          cnpj?: string | null
+          criado_em?: string
+          empresa_id?: string
+          endereco_bairro?: string | null
+          endereco_cep?: string | null
+          endereco_logradouro?: string | null
+          endereco_municipio?: string | null
+          endereco_numero?: string | null
+          endereco_uf?: string | null
+          id?: string
+          inscricao_estadual?: string | null
+          inscricao_municipal?: string | null
+          modo?: Database["public"]["Enums"]["fiscal_modo"]
+          regime_tributario?: string | null
+          webhook_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fiscal_config_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: true
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fiscal_eventos: {
+        Row: {
+          atualizado_em: string
+          chave_acesso: string | null
+          criado_em: string
+          empresa_id: string
+          id: string
+          link_pdf: string | null
+          link_xml: string | null
+          numero_nota: string | null
+          os_id: string
+          payload: Json | null
+          serie: string | null
+          status: Database["public"]["Enums"]["fiscal_status_evento"]
+          tentativas: number
+          tipo: Database["public"]["Enums"]["fiscal_tipo_evento"]
+          ultima_resposta: string | null
+        }
+        Insert: {
+          atualizado_em?: string
+          chave_acesso?: string | null
+          criado_em?: string
+          empresa_id: string
+          id?: string
+          link_pdf?: string | null
+          link_xml?: string | null
+          numero_nota?: string | null
+          os_id: string
+          payload?: Json | null
+          serie?: string | null
+          status?: Database["public"]["Enums"]["fiscal_status_evento"]
+          tentativas?: number
+          tipo?: Database["public"]["Enums"]["fiscal_tipo_evento"]
+          ultima_resposta?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          chave_acesso?: string | null
+          criado_em?: string
+          empresa_id?: string
+          id?: string
+          link_pdf?: string | null
+          link_xml?: string | null
+          numero_nota?: string | null
+          os_id?: string
+          payload?: Json | null
+          serie?: string | null
+          status?: Database["public"]["Enums"]["fiscal_status_evento"]
+          tentativas?: number
+          tipo?: Database["public"]["Enums"]["fiscal_tipo_evento"]
+          ultima_resposta?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fiscal_eventos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fiscal_eventos_os_id_fkey"
+            columns: ["os_id"]
+            isOneToOne: false
+            referencedRelation: "ordens_servico"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fiscal_segredos: {
+        Row: {
+          api_key_hash: string | null
+          atualizado_em: string
+          criado_em: string
+          empresa_id: string
+          webhook_secret_hash: string | null
+        }
+        Insert: {
+          api_key_hash?: string | null
+          atualizado_em?: string
+          criado_em?: string
+          empresa_id: string
+          webhook_secret_hash?: string | null
+        }
+        Update: {
+          api_key_hash?: string | null
+          atualizado_em?: string
+          criado_em?: string
+          empresa_id?: string
+          webhook_secret_hash?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fiscal_segredos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: true
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       frases_nao_entendidas: {
         Row: {
           criado_em: string
@@ -1465,6 +1637,14 @@ export type Database = {
       }
     }
     Enums: {
+      fiscal_modo: "push" | "pull" | "ambos"
+      fiscal_status_evento:
+        | "pendente"
+        | "enviado"
+        | "confirmado"
+        | "erro"
+        | "cancelado"
+      fiscal_tipo_evento: "emissao" | "cancelamento"
       forma_pagamento: "pix" | "dinheiro" | "debito" | "credito"
       motivo_movimento: "venda" | "compra" | "ajuste"
       origem_lancamento: "voz" | "manual"
@@ -1626,6 +1806,15 @@ export const Constants = {
   },
   public: {
     Enums: {
+      fiscal_modo: ["push", "pull", "ambos"],
+      fiscal_status_evento: [
+        "pendente",
+        "enviado",
+        "confirmado",
+        "erro",
+        "cancelado",
+      ],
+      fiscal_tipo_evento: ["emissao", "cancelamento"],
       forma_pagamento: ["pix", "dinheiro", "debito", "credito"],
       motivo_movimento: ["venda", "compra", "ajuste"],
       origem_lancamento: ["voz", "manual"],
