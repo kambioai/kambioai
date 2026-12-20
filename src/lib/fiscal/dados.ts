@@ -27,6 +27,34 @@ export interface ConfigFiscalLida {
   enderecoUf: string | null;
 }
 
+export interface EventoFiscalOS {
+  status: "pendente" | "enviado" | "confirmado" | "erro" | "cancelado";
+  tipo: "emissao" | "cancelamento";
+  numero: string | null;
+  linkPdf: string | null;
+}
+
+/** Último evento fiscal de uma OS (pra mostrar o status). Lido sob RLS (membro). */
+export async function lerEventoFiscalOS(
+  osId: string,
+): Promise<EventoFiscalOS | null> {
+  const sb = await criarClienteServidor();
+  const { data } = await sb
+    .from("fiscal_eventos")
+    .select("status, tipo, numero_nota, link_pdf")
+    .eq("os_id", osId)
+    .order("criado_em", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data) return null;
+  return {
+    status: data.status,
+    tipo: data.tipo,
+    numero: data.numero_nota,
+    linkPdf: data.link_pdf,
+  };
+}
+
 /** Config atual da empresa do usuário, ou os defaults quando ainda não existe. */
 export async function lerConfigFiscal(): Promise<ConfigFiscalLida> {
   const sb = await criarClienteServidor();

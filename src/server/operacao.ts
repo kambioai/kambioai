@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { enviarCancelamento } from "@/lib/fiscal/envio";
 import { garantirEscrita } from "@/lib/permissoes";
 import { notificarOsPaga, notificarStatus } from "@/server/notificacoes";
 import { criarClienteServidor } from "@/lib/supabase/server";
@@ -107,6 +108,12 @@ export async function mudarStatusOS(
   if (error) return { ok: false, erro: "Não consegui mudar o status." };
 
   revalidarOS(osId);
+
+  // Nota fiscal (PLAN-9 Fase 4): se cancelou uma OS que já teve nota enviada,
+  // avisa o sistema fiscal externo. Best-effort — nunca derruba o cancelamento.
+  if (status === "cancelado") {
+    await enviarCancelamento(osId);
+  }
 
   // Avisa o patrão quando foi o FUNCIONÁRIO que mudou o status (M7.2).
   const membro = await membroAtual(sb);

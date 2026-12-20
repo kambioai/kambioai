@@ -7,7 +7,11 @@ import { KeyRound, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { MODOS_FISCAIS, REGIMES_TRIBUTARIOS } from "@/lib/validacao/fiscal";
-import { gerarChavesFiscais, salvarConfigFiscal } from "@/server/fiscal";
+import {
+  enviarTesteFiscal,
+  gerarChavesFiscais,
+  salvarConfigFiscal,
+} from "@/server/fiscal";
 
 const entradaClasse =
   "h-[52px] w-full rounded-xl border border-linha bg-superficie px-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal";
@@ -59,6 +63,11 @@ export function NotaFiscalConfig({ inicial }: { inicial: ConfigFiscalInicial }) 
   } | null>(null);
   const [gerando, setGerando] = useState(false);
 
+  const [testando, setTestando] = useState(false);
+  const [resultadoTeste, setResultadoTeste] = useState<
+    { ok: boolean; texto: string } | null
+  >(null);
+
   async function salvar() {
     setErro(null);
     setSalvo(false);
@@ -106,6 +115,18 @@ export function NotaFiscalConfig({ inicial }: { inicial: ConfigFiscalInicial }) 
     }
     setChaves({ apiKey: r.apiKey, segredoWebhook: r.segredoWebhook });
     router.refresh();
+  }
+
+  async function testar() {
+    setResultadoTeste(null);
+    setTestando(true);
+    const r = await enviarTesteFiscal();
+    setTestando(false);
+    setResultadoTeste(
+      r.ok
+        ? { ok: true, texto: "Seu sistema recebeu o teste." }
+        : { ok: false, texto: r.erro },
+    );
   }
 
   return (
@@ -307,6 +328,32 @@ export function NotaFiscalConfig({ inicial }: { inicial: ConfigFiscalInicial }) 
                 : "Gerar chaves"}
           </Button>
         )}
+      </Cartao>
+
+      <Cartao>
+        <CartaoTitulo>Testar envio</CartaoTitulo>
+        <p className="mt-1 text-legenda text-texto-secundario">
+          Manda um aviso de teste pro seu webhook (salve a configuração antes).
+        </p>
+        {resultadoTeste ? (
+          <p
+            className={`mt-3 rounded-xl px-3 py-2 text-legenda ${
+              resultadoTeste.ok
+                ? "bg-confirmado/10 text-confirmado"
+                : "bg-erro-fundo text-erro"
+            }`}
+          >
+            {resultadoTeste.texto}
+          </p>
+        ) : null}
+        <Button
+          variant="secundario"
+          onClick={testar}
+          disabled={testando}
+          className="mt-3"
+        >
+          {testando ? "Enviando teste…" : "Enviar teste"}
+        </Button>
       </Cartao>
 
       {erro ? (

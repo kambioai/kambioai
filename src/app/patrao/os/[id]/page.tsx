@@ -3,6 +3,7 @@ import { ArrowLeft, FileX } from "lucide-react";
 
 import { AcoesOS } from "@/components/os/acoes-os";
 import { BotaoEditarOS } from "@/components/os/botao-editar-os";
+import { BotaoNotaFiscal } from "@/components/os/botao-nota-fiscal";
 import { BotaoReciboOS } from "@/components/os/botao-recibo-os";
 import { Cartao, CartaoTitulo } from "@/components/ui/cartao";
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
@@ -13,6 +14,7 @@ import {
   listarCatalogo,
   listarVariantesPorItemFuncionario,
 } from "@/lib/dados";
+import { lerConfigFiscal, lerEventoFiscalOS } from "@/lib/fiscal/dados";
 import { classeStatus, rotuloPagamento, rotuloStatus } from "@/lib/rotulos";
 import { cn } from "@/lib/utils";
 
@@ -22,12 +24,15 @@ export default async function OrdemDetalhe({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [os, editavel, catalogo, variantesPorItem] = await Promise.all([
-    buscarOrdem(id),
-    buscarIntentOrdem(id),
-    listarCatalogo(),
-    listarVariantesPorItemFuncionario(),
-  ]);
+  const [os, editavel, catalogo, variantesPorItem, fiscal, eventoFiscal] =
+    await Promise.all([
+      buscarOrdem(id),
+      buscarIntentOrdem(id),
+      listarCatalogo(),
+      listarVariantesPorItemFuncionario(),
+      lerConfigFiscal(),
+      lerEventoFiscalOS(id),
+    ]);
 
   return (
     <section className="space-y-5">
@@ -150,6 +155,11 @@ export default async function OrdemDetalhe({
           {/* Recibo de entrega (PLAN-4 Fase 4): só com a OS entregue/paga. */}
           {os.status === "entregue" ? (
             <BotaoReciboOS osId={os.id} placa={os.placa} />
+          ) : null}
+
+          {/* Nota fiscal (PLAN-9 Fase 4): só com a OS entregue e integração ligada. */}
+          {os.status === "entregue" && fiscal.ativo ? (
+            <BotaoNotaFiscal osId={os.id} ultimo={eventoFiscal} />
           ) : null}
         </>
       )}

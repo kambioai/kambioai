@@ -8,6 +8,12 @@ import {
   hashChave,
   prefixoVisivel,
 } from "@/lib/fiscal/credenciais";
+import { cifrar } from "@/lib/fiscal/cripto";
+import {
+  despacharEmissao,
+  enviarTeste,
+  type ResultadoEnvio,
+} from "@/lib/fiscal/envio";
 import { membroAtual } from "@/lib/permissoes";
 import { criarClienteServico } from "@/lib/supabase/service";
 import {
@@ -100,7 +106,9 @@ export async function gerarChavesFiscais(): Promise<ResultadoChaves> {
     {
       empresa_id: g.empresaId,
       api_key_hash: hashChave(apiKey),
-      webhook_secret_hash: hashChave(segredoWebhook),
+      // Segredo do webhook: CIFRADO (reversível) — o servidor precisa dele pra
+      // assinar (HMAC) os envios. A API key fica como HASH (só comparação).
+      webhook_secret_cifrado: cifrar(segredoWebhook),
     },
     { onConflict: "empresa_id" },
   );
@@ -119,4 +127,25 @@ export async function gerarChavesFiscais(): Promise<ResultadoChaves> {
 
   revalidatePath("/patrao/conta/nota-fiscal");
   return { ok: true, apiKey, segredoWebhook };
+}
+
+/** Botão "Enviar para nota fiscal" na OS entregue. Qualquer membro da empresa. */
+export async function enviarParaNotaFiscal(
+  osId: string,
+): Promise<ResultadoEnvio> {
+  const membro = await membroAtual();
+  if (!membro) return { ok: false, erro: "Faça login de novo." };
+  if (typeof osId !== "string" || osId.length === 0) {
+    return { ok: false, erro: "OS inválida." };
+  }
+  return despacharEmissao(osId, membro.papel);
+}
+
+/** Botão "Enviar teste" na config — POST assinado sem gravar evento. Só gestor. */
+export async function enviarTesteFiscal(): Promise<
+  { ok: true } | { ok: false; erro: string }
+> {
+  const g = await gestorAtual();
+  if (!g.ok) return g;
+  return enviarTeste(g.empresaId);
 }
