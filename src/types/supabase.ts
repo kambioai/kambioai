@@ -718,21 +718,21 @@ export type Database = {
           atualizado_em: string
           criado_em: string
           empresa_id: string
-          webhook_secret_hash: string | null
+          webhook_secret_cifrado: string | null
         }
         Insert: {
           api_key_hash?: string | null
           atualizado_em?: string
           criado_em?: string
           empresa_id: string
-          webhook_secret_hash?: string | null
+          webhook_secret_cifrado?: string | null
         }
         Update: {
           api_key_hash?: string | null
           atualizado_em?: string
           criado_em?: string
           empresa_id?: string
-          webhook_secret_hash?: string | null
+          webhook_secret_cifrado?: string | null
         }
         Relationships: [
           {
