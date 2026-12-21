@@ -3,6 +3,7 @@ import "server-only";
 import webpush, { type Urgency } from "web-push";
 
 import type { criarClienteServico } from "@/lib/supabase/service";
+import type { Papel } from "@/types";
 
 // Envio de Web Push (CLAUDE.md §2/§8). Só roda no servidor (chave privada VAPID).
 // A IA/telas nunca tocam aqui. As inscrições vivem em `push_inscricoes`; quando
@@ -132,21 +133,22 @@ export async function enviarPushEmpresa(
 }
 
 /**
- * Push só para os PATRÕES ativos de uma empresa (resumo do dia, régua de
- * cobrança, falta de estoque — assuntos de dono, nunca do funcionário).
+ * Push para os membros ativos de uma empresa com um dos papéis dados, buscando
+ * só as inscrições desses usuários. Base de `enviarPushPatrao`/`enviarPushGestores`.
  */
-export async function enviarPushPatrao(
+async function enviarPushPorPapel(
   svc: Svc,
   empresaId: string,
+  papeis: Papel[],
   payload: PushPayload,
 ): Promise<number> {
-  const { data: patroes } = await svc
+  const { data: membros } = await svc
     .from("membros")
     .select("usuario_id")
     .eq("empresa_id", empresaId)
-    .eq("papel", "patrao")
+    .in("papel", papeis)
     .eq("ativo", true);
-  const ids = (patroes ?? [])
+  const ids = (membros ?? [])
     .map((m) => m.usuario_id)
     .filter((v): v is string => Boolean(v));
   if (ids.length === 0) return 0;
@@ -157,4 +159,29 @@ export async function enviarPushPatrao(
     .eq("empresa_id", empresaId)
     .in("usuario_id", ids);
   return enviarParaInscricoes(svc, (data ?? []) as InscricaoRow[], payload);
+}
+
+/**
+ * Push só para os PATRÕES ativos de uma empresa (resumo do dia, régua de
+ * cobrança — assuntos de dono, nunca do funcionário).
+ */
+export async function enviarPushPatrao(
+  svc: Svc,
+  empresaId: string,
+  payload: PushPayload,
+): Promise<number> {
+  return enviarPushPorPapel(svc, empresaId, ["patrao"], payload);
+}
+
+/**
+ * Push para os GESTORES ativos de uma empresa — patrão E gerente (o gerente é
+ * um quase-patrão: vê dinheiro e cuida do estoque). Usado nos avisos de falta e
+ * de reposição, que são assunto de quem repõe peça, não do funcionário.
+ */
+export async function enviarPushGestores(
+  svc: Svc,
+  empresaId: string,
+  payload: PushPayload,
+): Promise<number> {
+  return enviarPushPorPapel(svc, empresaId, ["patrao", "gerente"], payload);
 }
