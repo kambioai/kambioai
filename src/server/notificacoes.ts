@@ -10,6 +10,7 @@ import {
 } from "@/lib/notificacoes/texto";
 import {
   enviarPushEmpresa,
+  enviarPushGestores,
   enviarPushPatrao,
   type PushPayload,
 } from "@/lib/push/servidor";
@@ -41,6 +42,7 @@ const TITULO_LEMBRETE: Record<string, string> = {
   manual: "Lembrete",
   retorno: "Retorno de cliente",
   falta: "Falta no estoque",
+  reposicao: "Estoque baixo",
 };
 
 // ===== Avisos de operação para o PATRÃO (PLAN-2 Fase 10, M7.2) =====
@@ -83,6 +85,30 @@ export async function notificarPagamentoRecusado(
       url: "/patrao/conta",
       urgencia: "high",
       tag: "cobranca",
+    });
+  } catch {
+    // push é best-effort
+  }
+}
+
+/**
+ * "Avisar falta" (PLAN-9): o funcionário tocou no botão de falta de uma peça.
+ * Push NA HORA (urgência alta) pros gestores — patrão E gerente, se houver.
+ * Best-effort: nunca derruba o aviso de falta que o originou.
+ */
+export async function notificarFaltaAvisada(
+  empresaId: string,
+  nomePeca: string,
+  autorNome: string | null,
+): Promise<void> {
+  try {
+    const porQuem = autorNome?.trim() ? ` (avisado por ${autorNome.trim()})` : "";
+    await enviarPushGestores(criarClienteServico(), empresaId, {
+      titulo: "Falta no estoque",
+      corpo: `${nomePeca}${porQuem}. Precisa repor.`,
+      url: "/patrao/painel",
+      urgencia: "high",
+      tag: "falta-estoque",
     });
   } catch {
     // push é best-effort
@@ -136,7 +162,12 @@ export async function processarLembretes(
       url: "/patrao/painel",
       tag: `lembrete-${l.id}`,
     };
-    pushEnviados += await enviarPushEmpresa(svc, l.empresa_id, payload);
+    // Reposição é assunto de gestor (patrão + gerente) — quem repõe a peça.
+    // Os demais lembretes vão pra empresa toda.
+    pushEnviados +=
+      l.tipo === "reposicao"
+        ? await enviarPushGestores(svc, l.empresa_id, payload)
+        : await enviarPushEmpresa(svc, l.empresa_id, payload);
   }
 
   await svc
