@@ -149,3 +149,32 @@ export async function enviarTesteFiscal(): Promise<
   if (!g.ok) return g;
   return enviarTeste(g.empresaId);
 }
+
+/**
+ * Desconecta a Bling (PLAN-10): limpa o token OAuth e volta o provedor pra
+ * "aberto", desligando a integração (o gestor reativa o canal que quiser). Só gestor.
+ */
+export async function desconectarBling(): Promise<Resultado> {
+  const g = await gestorAtual();
+  if (!g.ok) return g;
+
+  const sb = criarClienteServico();
+  await sb
+    .from("fiscal_segredos")
+    .update({
+      bling_access_cifrado: null,
+      bling_refresh_cifrado: null,
+      bling_expira_em: null,
+    })
+    .eq("empresa_id", g.empresaId);
+
+  const { error } = await sb
+    .from("fiscal_config")
+    .update({ provedor: "aberto", ativo: false })
+    .eq("empresa_id", g.empresaId);
+  if (error) return { ok: false, erro: "Não consegui desconectar. Tente de novo." };
+
+  revalidatePath("/patrao/conta/nota-fiscal");
+  revalidatePath("/patrao/conta");
+  return { ok: true };
+}
