@@ -33,17 +33,25 @@ export async function avisarFalta(
 
   const nomePeca = parsed.data.nome.trim();
   const sb = await criarClienteServidor();
-  const { error } = await sb.from("lembretes").insert({
-    texto: `Falta no estoque: ${nomePeca}`,
-    data_hora: new Date().toISOString(),
-    tipo: "falta",
-    empresa_id: membro.empresaId,
-    enviado: true,
-  });
-  if (error) return { ok: false, erro: "Não consegui avisar o patrão." };
+  // Lê o id de volta (RLS lembretes_select = e_membro → o funcionário enxerga
+  // o que acabou de criar): o push usa esse id no `tag`, pra cada falta virar
+  // uma notificação PRÓPRIA (tag igual colapsa no celular). Mesmo padrão da
+  // reposição (`lembrete-<id>`).
+  const { data: novo, error } = await sb
+    .from("lembretes")
+    .insert({
+      texto: `Falta no estoque: ${nomePeca}`,
+      data_hora: new Date().toISOString(),
+      tipo: "falta",
+      empresa_id: membro.empresaId,
+      enviado: true,
+    })
+    .select("id")
+    .single();
+  if (error || !novo) return { ok: false, erro: "Não consegui avisar o patrão." };
 
   // Push imediato (urgência alta) pros gestores. Best-effort: não bloqueia.
-  await notificarFaltaAvisada(membro.empresaId, nomePeca, membro.nome);
+  await notificarFaltaAvisada(membro.empresaId, nomePeca, membro.nome, novo.id);
   return { ok: true };
 }
 
