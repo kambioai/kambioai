@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  centavosParaReais,
+  mapearNfeBling,
+  soDigitos,
+  tipoPessoaPorDoc,
+} from "@/lib/fiscal/bling/mapear";
+import type { PayloadFiscal } from "@/lib/fiscal/payload";
+
+// PLAN-10 Fase 3 — mapeia o pacote (só venda) → corpo da NF-e da Bling.
+// Garante: dinheiro em reais, só produto na NF-e de peça, pessoa F/J pelo
+// documento e NADA de custo/taxa/lucro no corpo.
+
+function pacote(over: Partial<PayloadFiscal> = {}): PayloadFiscal {
+  return {
+    versao: "1.0",
+    emitente: {
+      nome: "Oficina Teste",
+      cnpj: "12345678000190",
+      inscricaoEstadual: null,
+      inscricaoMunicipal: null,
+      regimeTributario: null,
+      endereco: null,
+    },
+    referencia: {
+      osId: "os-1",
+      placa: "ABC1D23",
+      veiculo: "VW Gol · 2015",
+      dataIso: "2026-12-22T12:00:00.000Z",
+    },
+    destinatario: { nome: "João", telefone: null, documento: "123.456.789-00" },
+    pagamento: { forma: "pix", parcelas: null },
+    itens: [
+      {
+        descricao: "Pastilha de freio",
+        tipo: "produto",
+        quantidade: 2,
+        valorUnitarioCentavos: 8000,
+        valorTotalCentavos: 16000,
+        codigo: "PF-123",
+      },
+      {
+        descricao: "Mão de obra",
+        tipo: "servico",
+        quantidade: 1,
+        valorUnitarioCentavos: 5000,
+        valorTotalCentavos: 5000,
+        codigo: null,
+      },
+    ],
+    totais: {
+      produtosCentavos: 16000,
+      servicosCentavos: 5000,
+      totalCentavos: 21000,
+    },
+    ...over,
+  };
+}
+
+describe("helpers puros do mapeador Bling", () => {
+  it("soDigitos tira tudo que não é número", () => {
+    expect(soDigitos("123.456.789-00")).toBe("12345678900");
+    expect(soDigitos("  ")).toBeNull();
+    expect(soDigitos(null)).toBeNull();
+  });
+
+  it("tipoPessoa: CPF → F, CNPJ → J, resto → null", () => {
+    expect(tipoPessoaPorDoc("123.456.789-00")).toBe("F"); // 11 dígitos
+    expect(tipoPessoaPorDoc("12.345.678/0001-90")).toBe("J"); // 14 dígitos
+    expect(tipoPessoaPorDoc("123")).toBeNull();
+    expect(tipoPessoaPorDoc(null)).toBeNull();
+  });
+
+  it("centavos → reais", () => {
+    expect(centavosParaReais(8000)).toBe(80);
+    expect(centavosParaReais(12345)).toBe(123.45);
+    expect(centavosParaReais(100)).toBe(1);
+  });
+});
+
+describe("mapearNfeBling", () => {
+  it("só PRODUTO entra na NF-e de peça (serviço fica de fora)", () => {
+    const nfe = mapearNfeBling(pacote());
+    expect(nfe.itens).toHaveLength(1);
+    expect(nfe.itens[0]).toMatchObject({
+      codigo: "PF-123",
+      descricao: "Pastilha de freio",
+      quantidade: 2,
+      valor: 80, // 8000 centavos → R$ 80 (unitário, em reais)
+    });
+    expect(nfe.tipo).toBe(1);
+  });
+
+  it("contato: nome, documento só-dígitos e pessoa física", () => {
+    const nfe = mapearNfeBling(pacote());
+    expect(nfe.contato).toEqual({
+      nome: "João",
+      tipoPessoa: "F",
+      numeroDocumento: "12345678900",
+    });
+  });
+
+  it("sem destinatário → consumidor não identificado", () => {
+    const nfe = mapearNfeBling(pacote({ destinatario: null }));
+    expect(nfe.contato.nome).toBe("Consumidor não identificado");
+    expect(nfe.contato.tipoPessoa).toBeNull();
+    expect(nfe.contato.numeroDocumento).toBeNull();
+  });
+
+  it("NUNCA vaza custo/taxa/lucro no corpo", () => {
+    const json = JSON.stringify(mapearNfeBling(pacote())).toLowerCase();
+    expect(json).not.toContain("custo");
+    expect(json).not.toContain("lucro");
+    expect(json).not.toContain("taxa");
+  });
+});
