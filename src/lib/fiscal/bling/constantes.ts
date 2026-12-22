@@ -17,3 +17,18 @@ export const CALLBACK_BLING = "/api/fiscal/bling/callback";
 
 /** Pra onde o fluxo volta (tela de config), com o resultado na query. */
 export const RETORNO_CONFIG = "/patrao/conta/nota-fiscal";
+
+/**
+ * redirect_uri FIXO do OAuth — a partir da URL oficial do app (a mesma que
+ * e-mails/Stripe usam), NUNCA do domínio que o usuário abriu. A Bling exige que
+ * esse valor seja IDÊNTICO ao cadastrado no app dela e igual nas duas etapas
+ * (authorize + token); montar pelo host do request quebrava com www/.vercel.app.
+ * Deve bater, caractere por caractere, com o redirect do app na Bling:
+ *   <NEXT_PUBLIC_APP_URL>/api/fiscal/bling/callback
+ */
+export function redirectUriBling(): string {
+  const base = (
+    process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+  ).replace(/\/+$/, "");
+  return `${base}${CALLBACK_BLING}`;
+}
