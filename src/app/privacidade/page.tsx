@@ -21,7 +21,7 @@ export default function Privacidade() {
         Política de Privacidade
       </h1>
       <p className="mt-2 text-legenda text-texto-secundario">
-        Última atualização: 21/12/2026 · Em conformidade com a LGPD (Lei
+        Última atualização: 22/12/2026 · Em conformidade com a LGPD (Lei
         13.709/2018)
       </p>
 
@@ -136,9 +136,13 @@ export default function Privacidade() {
             serviço <strong>entregue</strong> (apenas valores de venda — nunca
             custo nem lucro) para o <strong>sistema fiscal que a própria oficina
             escolheu e configurou</strong>, para que ele emita a nota. Esse
-            sistema é contratado pela oficina e trata os dados sob a
-            responsabilidade dela. A integração fica <strong>desligada</strong>{" "}
-            até que a oficina a ative, e pode ser desligada a qualquer momento.
+            sistema pode ser a <strong>Bling</strong> (quando a oficina conecta a
+            conta dela) ou outro sistema contratado pela oficina; em qualquer
+            caso ele é escolhido pela oficina e trata os dados sob a
+            responsabilidade dela. Quando informado, o <strong>CPF/CNPJ do
+            cliente</strong> vai junto, por ser dado obrigatório do destinatário
+            da nota. A integração fica <strong>desligada</strong> até que a
+            oficina a ative, e pode ser desligada a qualquer momento.
           </p>
         </Secao>
 

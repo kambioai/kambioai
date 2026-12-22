@@ -269,16 +269,23 @@ O patrão decide quem entra e acompanha tudo o que cada um lança.
 2. **Histórico de alterações:** toda edição ou exclusão de lançamento, ajuste de estoque ou mudança de preço mostra quem fez, quando, o valor antes e o valor depois.
 3. **Exportar dados:** planilha com lançamentos do período, para o contador.
 
-### 14. Nota fiscal (integração aberta)
+### 14. Nota fiscal
 
-O Kambio **não emite** a nota fiscal — ele se **conecta** ao sistema de nota que a oficina já usa (ou que o contador indica) e manda pra lá os dados da OS pronta (só valores de venda); o sistema dela emite e devolve o número e o PDF, que aparecem na própria OS. Assim a oficina usa o que já tem, sem trocar de sistema.
+O Kambio **não emite** a nota fiscal — ele se **conecta** ao sistema de nota que a oficina já usa e manda pra lá os dados da OS pronta (só valores de venda); o sistema dela emite e devolve o número e o PDF, que aparecem na própria OS. Assim a oficina usa o que já tem, sem trocar de sistema e sem o Kambio assumir o risco fiscal.
 
-1. **Configurar (só patrão/gerente):** em **Conta → Nota fiscal**, liga a integração, informa os dados fiscais da oficina (CNPJ, regime, endereço) e como entregar os dados (o sistema dela **recebe por aviso automático** ou **busca no Kambio**). Gera uma chave de acesso que o responsável técnico do sistema fiscal usa para conectar — a documentação técnica fica ali mesmo, voltada a ele, **não ao dono**.
-2. **Enviar:** numa **OS entregue**, o botão **"Enviar para nota fiscal"** (disponível também ao funcionário — o pacote só tem preço de venda) manda os dados. Só OS entregue vira nota; **orçamento nunca**.
+Há **dois jeitos** de conectar, em **Conta → Nota fiscal** (só patrão/gerente):
+
+- **Conectar com a Bling (o jeito fácil):** quem usa a **Bling** clica em **"Conectar com a Bling"**, faz login na Bling e **autoriza** — pronto, sem criar nada nem copiar código. A partir daí o Kambio manda a Bling emitir a nota. (A oficina precisa ter na Bling o que toda emissão exige: certificado digital, regime e os impostos dos produtos — quem já emite por lá já tem. Pra testar, usa o ambiente de homologação da Bling.)
+- **Outro sistema (avançado):** quem usa outro sistema (próprio, do contador, software de nicho) liga a **integração aberta** — informa os dados fiscais da oficina e como entregar os dados (o sistema dela **recebe por aviso automático** ou **busca no Kambio**), e gera uma chave que o técnico do sistema fiscal usa pra conectar. A documentação técnica fica ali mesmo, voltada a ele, **não ao dono**.
+
+Nos dois jeitos o resto é igual:
+
+1. **CPF/CNPJ do cliente:** no card da nota na OS dá pra informar o CPF/CNPJ de quem vai receber a nota. Sem ele, sai como **consumidor não identificado**.
+2. **Enviar:** numa **OS entregue**, o botão **"Enviar para nota fiscal"** (disponível também ao funcionário — o pacote só tem preço de venda) manda os dados. Só OS entregue vira nota; **orçamento nunca**. Por enquanto a nota pela Bling é de **peça (produto)**; serviço e balcão vêm depois.
 3. **Acompanhar:** quando o sistema emite, a OS mostra **número, série, chave de acesso** e os links de **PDF e XML**.
-4. **Cancelar:** cancelar uma OS que já virou nota **avisa** o sistema fiscal (o cancelamento da nota, com seus prazos legais, acontece lá).
+4. **Cancelar:** cancelar uma OS que já virou nota **avisa** o sistema fiscal (o cancelamento da nota, com seus prazos legais, acontece lá — inclusive na Bling).
 
-A emissão corre na conta da oficina no sistema fiscal dela; o Kambio não cobra por nota. Ficam para depois conectores prontos dos sistemas mais usados e o Kambio virar emissor. (Detalhe técnico: PLAN-9.)
+A emissão corre na conta da oficina no sistema fiscal dela; o Kambio não cobra por nota. Ficam para depois conectores de outras plataformas (ContaAzul, Omie, Tiny) e o Kambio virar emissor. (Detalhe técnico: PLAN-9 e PLAN-10.)
 
 ## App do funcionário
 

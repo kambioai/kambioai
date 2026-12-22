@@ -187,3 +187,22 @@ como `confirmado`. Erro da Bling → mensagem em pt-BR pro dono, evento `erro`.
 
 ## Migrações previstas
 - **0051** — enum `fiscal_provedor` + `fiscal_config.provedor` (default `aberto`) + colunas de token Bling cifradas em `fiscal_segredos` (Fase 1).
+
+---
+
+## Status (2026-12-22) — Fases 1–5 ✅ na `main`
+
+Fases 1–5 concluídas e mescladas. O que ficou pronto: fundação multi-provedor
+(0051), OAuth da Bling (conectar/desconectar/refresh), mapeamento + emissão
+NF-e de peça, UI multi-provedor (Conta → Nota fiscal) + campo CPF do cliente na
+OS, testes (provedor, isolamento do OAuth, mapeamento sem custo/lucro, refresh)
+e documentação (CLAUDE.md §15, PRD §14, Política de Privacidade). Vistoria da
+última fase: typecheck · lint · 247 testes verdes.
+
+**Pendente (passo do dono, não é código):** o **teste E2E real** — Bling em
+**Homologação**, 1 produto com NCM cadastrado na Bling, cliente com CPF — pra
+**confirmar os endpoints/corpo reais da API v3 da Bling** (hoje "a confirmar"
+em `src/lib/fiscal/bling/constantes.ts`) e ajustar o `despacharBling`/`mapear`
+contra a resposta de verdade. É o único ponto que não pôde ser validado neste
+ambiente (sem acesso à `.com.br`). Próximas plataformas (ContaAzul/Omie/Tiny) e
+NFS-e/NFC-e entram depois, no mesmo motor.
