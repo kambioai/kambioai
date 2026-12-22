@@ -27,11 +27,18 @@ export interface ConfigFiscalLida {
   enderecoUf: string | null;
 }
 
+// Espelha o `EventoFiscalResumo` do cartão (src/lib/fiscal/cartao.ts) — o card é
+// client e não pode importar deste módulo server-only; os campos têm que casar.
 export interface EventoFiscalOS {
   status: "pendente" | "enviado" | "confirmado" | "erro" | "cancelado";
   tipo: "emissao" | "cancelamento";
   numero: string | null;
+  serie: string | null;
+  chaveAcesso: string | null;
   linkPdf: string | null;
+  linkXml: string | null;
+  /** Última resposta do sistema externo (motivo do erro, mensagem da nota). */
+  mensagem: string | null;
 }
 
 /** Último evento fiscal de uma OS (pra mostrar o status). Lido sob RLS (membro). */
@@ -41,7 +48,9 @@ export async function lerEventoFiscalOS(
   const sb = await criarClienteServidor();
   const { data } = await sb
     .from("fiscal_eventos")
-    .select("status, tipo, numero_nota, link_pdf")
+    .select(
+      "status, tipo, numero_nota, serie, chave_acesso, link_pdf, link_xml, ultima_resposta",
+    )
     .eq("os_id", osId)
     .order("criado_em", { ascending: false })
     .limit(1)
@@ -51,7 +60,11 @@ export async function lerEventoFiscalOS(
     status: data.status,
     tipo: data.tipo,
     numero: data.numero_nota,
+    serie: data.serie,
+    chaveAcesso: data.chave_acesso,
     linkPdf: data.link_pdf,
+    linkXml: data.link_xml,
+    mensagem: data.ultima_resposta,
   };
 }
 

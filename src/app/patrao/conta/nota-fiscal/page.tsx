@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
+import { DocumentacaoApiFiscal } from "@/components/conta/documentacao-api-fiscal";
 import { NotaFiscalConfig } from "@/components/conta/nota-fiscal-config";
 import { lerConfigFiscal } from "@/lib/fiscal/dados";
 import { membroAtual } from "@/lib/permissoes";
@@ -31,6 +32,10 @@ export default async function NotaFiscalPage() {
       </h1>
 
       <NotaFiscalConfig inicial={inicial} />
+
+      <DocumentacaoApiFiscal
+        baseUrl={process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}
+      />
     </section>
   );
 }
