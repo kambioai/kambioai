@@ -68,14 +68,34 @@ export async function editarOS(
     const camposVeiculo = dadosVeiculo(intent);
     const { data: existente } = await sb
       .from("veiculos")
-      .select("id")
+      .select("id, cliente_id")
       .ilike("placa", placa)
       .limit(1)
       .maybeSingle();
     if (existente) {
       veiculoId = existente.id;
-      if (Object.keys(camposVeiculo).length > 0) {
-        await sb.from("veiculos").update(camposVeiculo).eq("id", existente.id);
+      // Preserva o cliente atual (senão atualizar_os zeraria o cliente da OS).
+      clienteId = existente.cliente_id ?? null;
+      // Vincula um cliente se foi informado e o veículo ainda não tem — antes o
+      // nome do cliente era ignorado quando o veículo já existia.
+      let novoClienteId: string | null = null;
+      if (intent.clienteNome && !clienteId) {
+        const { data: cli } = await sb
+          .from("clientes")
+          .insert({ nome: intent.clienteNome, empresa_id: ctx.empresaId })
+          .select("id")
+          .single();
+        novoClienteId = cli?.id ?? null;
+        if (novoClienteId) clienteId = novoClienteId;
+      }
+      if (Object.keys(camposVeiculo).length > 0 || novoClienteId) {
+        await sb
+          .from("veiculos")
+          .update({
+            ...camposVeiculo,
+            ...(novoClienteId ? { cliente_id: novoClienteId } : {}),
+          })
+          .eq("id", existente.id);
       }
     } else {
       if (intent.clienteNome) {
