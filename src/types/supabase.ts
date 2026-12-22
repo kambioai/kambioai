@@ -226,6 +226,7 @@ export type Database = {
       clientes: {
         Row: {
           atualizado_em: string
+          cpf: string | null
           criado_em: string
           empresa_id: string
           id: string
@@ -234,6 +235,7 @@ export type Database = {
         }
         Insert: {
           atualizado_em?: string
+          cpf?: string | null
           criado_em?: string
           empresa_id: string
           id?: string
@@ -242,6 +244,7 @@ export type Database = {
         }
         Update: {
           atualizado_em?: string
+          cpf?: string | null
           criado_em?: string
           empresa_id?: string
           id?: string
@@ -590,6 +593,7 @@ export type Database = {
           inscricao_estadual: string | null
           inscricao_municipal: string | null
           modo: Database["public"]["Enums"]["fiscal_modo"]
+          provedor: Database["public"]["Enums"]["fiscal_provedor"]
           regime_tributario: string | null
           webhook_url: string | null
         }
@@ -610,6 +614,7 @@ export type Database = {
           inscricao_estadual?: string | null
           inscricao_municipal?: string | null
           modo?: Database["public"]["Enums"]["fiscal_modo"]
+          provedor?: Database["public"]["Enums"]["fiscal_provedor"]
           regime_tributario?: string | null
           webhook_url?: string | null
         }
@@ -630,6 +635,7 @@ export type Database = {
           inscricao_estadual?: string | null
           inscricao_municipal?: string | null
           modo?: Database["public"]["Enums"]["fiscal_modo"]
+          provedor?: Database["public"]["Enums"]["fiscal_provedor"]
           regime_tributario?: string | null
           webhook_url?: string | null
         }
@@ -716,6 +722,9 @@ export type Database = {
         Row: {
           api_key_hash: string | null
           atualizado_em: string
+          bling_access_cifrado: string | null
+          bling_expira_em: string | null
+          bling_refresh_cifrado: string | null
           criado_em: string
           empresa_id: string
           webhook_secret_cifrado: string | null
@@ -723,6 +732,9 @@ export type Database = {
         Insert: {
           api_key_hash?: string | null
           atualizado_em?: string
+          bling_access_cifrado?: string | null
+          bling_expira_em?: string | null
+          bling_refresh_cifrado?: string | null
           criado_em?: string
           empresa_id: string
           webhook_secret_cifrado?: string | null
@@ -730,6 +742,9 @@ export type Database = {
         Update: {
           api_key_hash?: string | null
           atualizado_em?: string
+          bling_access_cifrado?: string | null
+          bling_expira_em?: string | null
+          bling_refresh_cifrado?: string | null
           criado_em?: string
           empresa_id?: string
           webhook_secret_cifrado?: string | null
@@ -1638,6 +1653,7 @@ export type Database = {
     }
     Enums: {
       fiscal_modo: "push" | "pull" | "ambos"
+      fiscal_provedor: "aberto" | "bling"
       fiscal_status_evento:
         | "pendente"
         | "enviado"
@@ -1807,6 +1823,7 @@ export const Constants = {
   public: {
     Enums: {
       fiscal_modo: ["push", "pull", "ambos"],
+      fiscal_provedor: ["aberto", "bling"],
       fiscal_status_evento: [
         "pendente",
         "enviado",
