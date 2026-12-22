@@ -11,6 +11,8 @@ import type { ModoFiscal, RegimeTributario } from "@/lib/validacao/fiscal";
 
 export interface ConfigFiscalLida {
   ativo: boolean;
+  /** Canal de emissão: "aberto" (integração webhook/API) ou "bling" (nativo). */
+  provedor: "aberto" | "bling";
   modo: ModoFiscal;
   webhookUrl: string | null;
   /** Prefixo visível da API key (null = ainda não gerou chaves). */
@@ -74,7 +76,7 @@ export async function lerConfigFiscal(): Promise<ConfigFiscalLida> {
   const { data } = await sb
     .from("fiscal_config")
     .select(
-      "ativo, modo, webhook_url, api_key_prefix, cnpj, inscricao_estadual, inscricao_municipal, regime_tributario, endereco_cep, endereco_logradouro, endereco_numero, endereco_bairro, endereco_municipio, endereco_uf",
+      "ativo, provedor, modo, webhook_url, api_key_prefix, cnpj, inscricao_estadual, inscricao_municipal, regime_tributario, endereco_cep, endereco_logradouro, endereco_numero, endereco_bairro, endereco_municipio, endereco_uf",
     )
     .limit(1)
     .maybeSingle();
@@ -82,6 +84,7 @@ export async function lerConfigFiscal(): Promise<ConfigFiscalLida> {
   if (!data) {
     return {
       ativo: false,
+      provedor: "aberto",
       modo: "ambos",
       webhookUrl: null,
       apiKeyPrefix: null,
@@ -100,6 +103,7 @@ export async function lerConfigFiscal(): Promise<ConfigFiscalLida> {
 
   return {
     ativo: data.ativo,
+    provedor: data.provedor === "bling" ? "bling" : "aberto",
     modo: data.modo,
     webhookUrl: data.webhook_url,
     apiKeyPrefix: data.api_key_prefix,
