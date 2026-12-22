@@ -7,7 +7,7 @@
 
 import "server-only";
 
-import { BLING_TOKEN_URL } from "@/lib/fiscal/bling/constantes";
+import { BLING_TOKEN_URL, redirectUriBling } from "@/lib/fiscal/bling/constantes";
 import { precisaRenovar } from "@/lib/fiscal/bling/validade";
 import { cifrar, decifrar } from "@/lib/fiscal/cripto";
 import { criarClienteServico } from "@/lib/supabase/service";
@@ -58,7 +58,12 @@ async function pedirToken(
 }
 
 const trocarCodigoPorToken = (code: string) =>
-  pedirToken({ grant_type: "authorization_code", code });
+  pedirToken({
+    grant_type: "authorization_code",
+    code,
+    // Tem que ser IDÊNTICO ao redirect_uri usado no authorize (RFC 6749 §4.1.3).
+    redirect_uri: redirectUriBling(),
+  });
 
 const renovarComRefresh = (refresh: string) =>
   pedirToken({ grant_type: "refresh_token", refresh_token: refresh });
