@@ -32,3 +32,23 @@ export function redirectUriBling(): string {
   ).replace(/\/+$/, "");
   return `${base}${CALLBACK_BLING}`;
 }
+
+// ── API REST (recursos fiscais) ──────────────────────────────────────────────
+// Base dos recursos da API v3 (diferente do host de OAuth acima).
+export const BLING_API_BASE = "https://api.bling.com.br/Api/v3";
+
+/**
+ * Recurso de **NFC-e** (modelo 65 — "Notas Fiscais de Consumidor Eletrônicas").
+ * É a nota de **balcão/consumidor**: dispensa endereço do destinatário ("CPF na
+ * nota" basta), ao contrário da NF-e (modelo 55, que exige endereço e por isso
+ * travava a emissão). O envio/leitura seguem o mesmo padrão do `/nfe` que já
+ * funcionou: `POST /nfce` (cria) · `POST /nfce/{id}/enviar` (emite) ·
+ * `GET /nfce/{id}` (relê).
+ *
+ * ⚠️ Caminho exato da API v3 a confirmar contra a 1ª resposta real — se a Bling
+ * devolver 404 aqui, é só trocar este valor (tudo passa por ele).
+ */
+export const BLING_NFCE = "/nfce";
+
+/** Recurso de NF-e (modelo 55) — reservado p/ cliente PJ (frota) no futuro. */
+export const BLING_NFE = "/nfe";

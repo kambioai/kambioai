@@ -1,25 +1,29 @@
-// PLAN-10 Fase 3 — Emissão da NF-e pelo conector nativo da Bling (server).
+// PLAN-10 — Emissão da NFC-e pelo conector nativo da Bling (server).
 //
-// Usa o access token (renovado se preciso) pra: criar a NF-e na Bling, enviá-la
-// (emitir) e ler o retorno (número/série/chave/links). Grava tudo em
-// fiscal_eventos — a MESMA tabela da PLAN-9, então o card da OS já mostra. O
-// Kambio NÃO emite: quem emite é a Bling, na conta da oficina.
+// A nota de BALCÃO/CONSUMIDOR (modelo 65). Usa o access token (renovado se
+// preciso) pra: criar a NFC-e na Bling, enviá-la (emitir) e ler o retorno
+// (número/série/chave/links). Grava tudo em fiscal_eventos — a MESMA tabela da
+// PLAN-9, então o card da OS já mostra. O Kambio NÃO emite: quem emite é a
+// Bling, na conta da oficina. Trocamos NF-e→NFC-e porque a NFC-e dispensa
+// endereço do destinatário ("CPF na nota"), que travava a NF-e.
 //
-// ⚠️ Os endpoints/corpo da API v3 da Bling não puderam ser confirmados neste
-// ambiente. O fluxo é defensivo (nunca lança; grava a resposta crua em
-// ultima_resposta) pra, no teste real, lermos o que a Bling devolve e ajustarmos
-// o mapeamento. Em erro, o evento fica 'erro' com a mensagem da Bling.
+// ⚠️ Os endpoints/corpo da API v3 da Bling ficam centralizados em constantes.ts
+// (BLING_NFCE) — a confirmar contra a 1ª resposta real. O fluxo é defensivo
+// (nunca lança; grava a resposta crua em ultima_resposta) pra, no teste real,
+// lermos o que a Bling devolve e ajustarmos. Em erro, o evento fica 'erro'.
 
 import "server-only";
 
-import { mapearNfeBling } from "@/lib/fiscal/bling/mapear";
+import {
+  BLING_API_BASE,
+  BLING_NFCE,
+} from "@/lib/fiscal/bling/constantes";
+import { mapearNfceBling } from "@/lib/fiscal/bling/mapear";
 import { tokenBlingValido } from "@/lib/fiscal/bling/oauth";
 import type { ResultadoEnvio } from "@/lib/fiscal/envio";
 import type { PayloadFiscal } from "@/lib/fiscal/payload";
 import { criarClienteServico } from "@/lib/supabase/service";
 import type { Json } from "@/types/supabase";
-
-const BLING_API = "https://api.bling.com.br/Api/v3";
 
 interface RespostaBling {
   ok: boolean;
@@ -35,7 +39,7 @@ async function chamar(
   corpo?: unknown,
 ): Promise<RespostaBling> {
   try {
-    const res = await fetch(`${BLING_API}${caminho}`, {
+    const res = await fetch(`${BLING_API_BASE}${caminho}`, {
       method: metodo,
       headers: {
         authorization: `Bearer ${token}`,
@@ -117,26 +121,47 @@ export async function despacharBling(
     return { ok: false, erro: msg };
   };
 
+  // Trava anti-duplicata: se a OS já tem nota confirmada, não cria outra. Evita
+  // o "já existe nota com este XML" quando o usuário clica duas vezes (o card já
+  // esconde o botão nesse estado — isto é defesa em profundidade).
+  const { data: jaEmitida } = await sb
+    .from("fiscal_eventos")
+    .select("numero_nota")
+    .eq("os_id", osId)
+    .eq("tipo", "emissao")
+    .eq("status", "confirmado")
+    .limit(1)
+    .maybeSingle();
+  if (jaEmitida) {
+    return { ok: false, erro: "Esta OS já tem nota fiscal emitida." };
+  }
+
   const token = await tokenBlingValido(empresaId);
   if (!token) {
     return gravarErro("Bling desconectada. Reconecte em Conta → Nota fiscal.");
   }
 
-  // Sem item de produto não há NF-e de peça (serviço é NFS-e, outra fase).
-  const corpoNfe = mapearNfeBling(payload);
-  if (corpoNfe.itens.length === 0) {
+  // Sem item de produto não há NFC-e de peça (serviço é NFS-e, outra fase).
+  const corpoNfce = mapearNfceBling(payload);
+  if (corpoNfce.itens.length === 0) {
     return gravarErro(
-      "Esta OS não tem peça (produto) para emitir NF-e. (Serviço será NFS-e, em breve.)",
+      "Esta OS não tem peça (produto) para emitir NFC-e. (Serviço será NFS-e, em breve.)",
     );
   }
 
-  // 1) cria a NF-e
-  const criada = await chamar(token, "POST", "/nfe", corpoNfe);
+  // 1) cria a NFC-e
+  const criada = await chamar(token, "POST", BLING_NFCE, corpoNfce);
   if (!criada.ok) {
+    const cru = JSON.stringify(criada.corpo);
+    // A Bling recusa conteúdo idêntico ao de uma nota já lançada. Mensagem clara
+    // (não é "faltou dado": a nota já existe — mude a OS se precisa de outra).
+    if (/j[áa]\s+existe|este\s+xml/i.test(cru)) {
+      return gravarErro(
+        "Essa nota já foi lançada na Bling (conteúdo idêntico a uma existente). Se precisa de uma nova, altere a OS (ex.: quantidade).",
+      );
+    }
     return gravarErro(
-      `A Bling recusou a criação da nota (HTTP ${criada.status}). ${JSON.stringify(
-        criada.corpo,
-      )}`,
+      `A Bling recusou a criação da nota (HTTP ${criada.status}). ${cru}`,
     );
   }
   const notaId = idDaNota(criada.corpo);
@@ -146,8 +171,8 @@ export async function despacharBling(
     );
   }
 
-  // 2) envia (emite) a NF-e
-  const enviada = await chamar(token, "POST", `/nfe/${notaId}/enviar`);
+  // 2) envia (emite) a NFC-e
+  const enviada = await chamar(token, "POST", `${BLING_NFCE}/${notaId}/enviar`);
   if (!enviada.ok) {
     return gravarErro(
       `A Bling recusou o envio da nota (HTTP ${enviada.status}). ${JSON.stringify(
@@ -159,7 +184,7 @@ export async function despacharBling(
   // 3) lê os dados da nota (número/chave/links) — do envio ou relendo a nota
   let dados = dadosDaNota(enviada.corpo);
   if (!dados.numero && !dados.chave) {
-    const relida = await chamar(token, "GET", `/nfe/${notaId}`);
+    const relida = await chamar(token, "GET", `${BLING_NFCE}/${notaId}`);
     if (relida.ok) dados = dadosDaNota(relida.corpo);
   }
 
