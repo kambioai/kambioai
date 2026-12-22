@@ -15,6 +15,7 @@ import {
   type EmitenteFiscal,
   type ItemFiscalEntrada,
 } from "@/lib/fiscal/payload";
+import { normalizarProvedor } from "@/lib/fiscal/provedor";
 import { criarClienteServico } from "@/lib/supabase/service";
 import { carregarContexto, processar } from "@/server/voz-core";
 import type { Json } from "@/types/supabase";
@@ -25,6 +26,7 @@ type ClienteServico = ReturnType<typeof criarClienteServico>;
 interface ConfigRow {
   ativo: boolean;
   modo: "push" | "pull" | "ambos";
+  provedor: string | null;
   webhook_url: string | null;
   cnpj: string | null;
   inscricao_estadual: string | null;
@@ -49,7 +51,7 @@ async function lerConfig(
   const { data } = await sb
     .from("fiscal_config")
     .select(
-      "ativo, modo, webhook_url, cnpj, inscricao_estadual, inscricao_municipal, regime_tributario, endereco_cep, endereco_logradouro, endereco_numero, endereco_bairro, endereco_municipio, endereco_uf",
+      "ativo, modo, provedor, webhook_url, cnpj, inscricao_estadual, inscricao_municipal, regime_tributario, endereco_cep, endereco_logradouro, endereco_numero, endereco_bairro, endereco_municipio, endereco_uf",
     )
     .eq("empresa_id", empresaId)
     .maybeSingle();
@@ -157,6 +159,15 @@ export async function despacharEmissao(
     return {
       ok: false,
       erro: "Integração de nota fiscal desligada. Ligue em Conta → Nota fiscal.",
+    };
+  }
+
+  // PLAN-10: ramo por provedor. "aberto" (PLAN-9) segue abaixo; "bling" (conector
+  // nativo) é ligado na Fase 3 (despacharBling). Até lá, stub honesto.
+  if (normalizarProvedor(config.provedor) === "bling") {
+    return {
+      ok: false,
+      erro: "Conector Bling em configuração — disponível em breve.",
     };
   }
 
