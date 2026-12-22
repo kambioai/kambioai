@@ -269,6 +269,17 @@ O patrão decide quem entra e acompanha tudo o que cada um lança.
 2. **Histórico de alterações:** toda edição ou exclusão de lançamento, ajuste de estoque ou mudança de preço mostra quem fez, quando, o valor antes e o valor depois.
 3. **Exportar dados:** planilha com lançamentos do período, para o contador.
 
+### 14. Nota fiscal (integração aberta)
+
+O Kambio **não emite** a nota fiscal — ele se **conecta** ao sistema de nota que a oficina já usa (ou que o contador indica) e manda pra lá os dados da OS pronta (só valores de venda); o sistema dela emite e devolve o número e o PDF, que aparecem na própria OS. Assim a oficina usa o que já tem, sem trocar de sistema.
+
+1. **Configurar (só patrão/gerente):** em **Conta → Nota fiscal**, liga a integração, informa os dados fiscais da oficina (CNPJ, regime, endereço) e como entregar os dados (o sistema dela **recebe por aviso automático** ou **busca no Kambio**). Gera uma chave de acesso que o responsável técnico do sistema fiscal usa para conectar — a documentação técnica fica ali mesmo, voltada a ele, **não ao dono**.
+2. **Enviar:** numa **OS entregue**, o botão **"Enviar para nota fiscal"** (disponível também ao funcionário — o pacote só tem preço de venda) manda os dados. Só OS entregue vira nota; **orçamento nunca**.
+3. **Acompanhar:** quando o sistema emite, a OS mostra **número, série, chave de acesso** e os links de **PDF e XML**.
+4. **Cancelar:** cancelar uma OS que já virou nota **avisa** o sistema fiscal (o cancelamento da nota, com seus prazos legais, acontece lá).
+
+A emissão corre na conta da oficina no sistema fiscal dela; o Kambio não cobra por nota. Ficam para depois conectores prontos dos sistemas mais usados e o Kambio virar emissor. (Detalhe técnico: PLAN-9.)
+
 ## App do funcionário
 
 O funcionário registra o trabalho, mas não vê o dinheiro do negócio: nada de custo, lucro, painel financeiro ou custos fixos. A barra do rodapé dele tem só três itens: **Pátio**, **Falar** e **Estoque**, mais o ícone da conta no topo.
@@ -424,7 +435,7 @@ Toda linha marcada "Modo suporte" é só leitura e fica registrada com data, hor
 
 ## Stack e integrações
 
-O Kambio é escrito em **TypeScript** do início ao fim, em **Next.js** publicado na **Vercel**, com **Supabase** como banco e login. A IA de voz é o **Gemini 3.1 Flash-Lite**, a cobrança é no **Stripe** e os e-mails saem pelo **Resend**. Nota fiscal fica fora por enquanto.
+O Kambio é escrito em **TypeScript** do início ao fim, em **Next.js** publicado na **Vercel**, com **Supabase** como banco e login. A IA de voz é o **Gemini 3.1 Flash-Lite**, a cobrança é no **Stripe** e os e-mails saem pelo **Resend**. A **nota fiscal** sai por **integração aberta**: o Kambio repassa os dados da OS pro sistema fiscal que a oficina já usa, que emite (o Kambio não é emissor).
 
 **Linguagem e bibliotecas**
 
@@ -694,7 +705,7 @@ Fica para depois que as primeiras oficinas estiverem pagando:
 - Comissão por funcionário (tirada por agora).
 - App nas lojas (Android e iPhone). O MVP é web app instalável no celular.
 - Consulta automática de modelo pela placa.
-- Emissão de nota fiscal: das OS da oficina e das assinaturas do Kambio.
+- Nota fiscal: a oficina **já emite** pela **integração aberta** (ver "Nota fiscal" no App do patrão) — o Kambio repassa os dados pro sistema fiscal dela. Ficam fora só os **conectores nativos** (Bling, Omie…), o **Kambio como emissor** (certificado, cobrança por nota) e a nota das próprias **assinaturas do Kambio**.
 - Leitura automática do extrato do banco e da maquininha para o fechamento.
 - Mais de uma unidade por empresa.
 - Link de avaliação no Google enviado ao cliente depois do serviço, ligado às plaquinhas.
