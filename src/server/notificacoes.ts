@@ -100,6 +100,7 @@ export async function notificarFaltaAvisada(
   empresaId: string,
   nomePeca: string,
   autorNome: string | null,
+  lembreteId: string,
 ): Promise<void> {
   try {
     const porQuem = autorNome?.trim() ? ` (avisado por ${autorNome.trim()})` : "";
@@ -108,7 +109,9 @@ export async function notificarFaltaAvisada(
       corpo: `${nomePeca}${porQuem}. Precisa repor.`,
       url: "/patrao/painel",
       urgencia: "high",
-      tag: "falta-estoque",
+      // Tag ÚNICA por aviso (o id do lembrete): tag repetida faz o celular
+      // trocar o texto da notificação anterior em vez de abrir uma nova.
+      tag: `falta-${lembreteId}`,
     });
   } catch {
     // push é best-effort
