@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   centavosParaReais,
   dataOperacaoBling,
+  mapearNfceBling,
   mapearNfeBling,
   soDigitos,
   tipoPessoaPorDoc,
@@ -119,6 +120,50 @@ describe("mapearNfeBling", () => {
 
   it("NUNCA vaza custo/taxa/lucro no corpo", () => {
     const json = JSON.stringify(mapearNfeBling(pacote())).toLowerCase();
+    expect(json).not.toContain("custo");
+    expect(json).not.toContain("lucro");
+    expect(json).not.toContain("taxa");
+  });
+});
+
+describe("mapearNfceBling (NFC-e, modelo 65 — nota de balcão)", () => {
+  it("só PRODUTO entra (serviço fica de fora), em reais", () => {
+    const nfce = mapearNfceBling(pacote());
+    expect(nfce.itens).toHaveLength(1);
+    expect(nfce.itens[0]).toMatchObject({
+      codigo: "PF-123",
+      descricao: "Pastilha de freio",
+      quantidade: 2,
+      valor: 80,
+    });
+    expect(nfce.tipo).toBe(1);
+  });
+
+  it("com CPF → manda destinatário (CPF na nota), só dígitos e pessoa física", () => {
+    const nfce = mapearNfceBling(pacote());
+    expect(nfce.contato).toEqual({
+      nome: "João",
+      tipoPessoa: "F",
+      numeroDocumento: "12345678900",
+    });
+  });
+
+  it("sem documento → NÃO manda destinatário (consumidor não identificado)", () => {
+    const nfce = mapearNfceBling(pacote({ destinatario: null }));
+    expect(nfce.contato).toBeUndefined();
+  });
+
+  it("com nome mas SEM CPF → ainda omite destinatário (nome sem CPF não identifica)", () => {
+    const nfce = mapearNfceBling(
+      pacote({
+        destinatario: { nome: "Maria", telefone: null, documento: null },
+      }),
+    );
+    expect(nfce.contato).toBeUndefined();
+  });
+
+  it("NUNCA vaza custo/taxa/lucro no corpo", () => {
+    const json = JSON.stringify(mapearNfceBling(pacote())).toLowerCase();
     expect(json).not.toContain("custo");
     expect(json).not.toContain("lucro");
     expect(json).not.toContain("taxa");

@@ -98,3 +98,52 @@ export function mapearNfeBling(p: PayloadFiscal): NfeBling {
     itens,
   };
 }
+
+/**
+ * Corpo da **NFC-e** (modelo 65) — a nota de balcão/consumidor. Igual à NF-e no
+ * essencial (só produto, data no fuso de SP, dinheiro em reais), mas **o
+ * destinatário é opcional**: NFC-e dispensa endereço, e sem CPF é "consumidor
+ * não identificado". Por isso o `contato` só vai quando há CPF/CNPJ ("CPF na
+ * nota") — assim a Bling não cobra endereço (o que travava a NF-e).
+ */
+export interface NfceBling {
+  tipo: 1;
+  dataOperacao: string;
+  /** Só quando há documento (CPF/CNPJ). Ausente = consumidor não identificado. */
+  contato?: ContatoBling;
+  itens: ItemNfeBling[];
+}
+
+export function mapearNfceBling(p: PayloadFiscal): NfceBling {
+  // Como a NF-e: só PRODUTO entra (serviço é NFS-e, outra fase).
+  const itens = p.itens
+    .filter((i) => i.tipo === "produto")
+    .map((i) => ({
+      codigo: i.codigo,
+      descricao: i.descricao,
+      quantidade: i.quantidade,
+      valor: centavosParaReais(i.valorUnitarioCentavos),
+    }));
+
+  const doc = soDigitos(p.destinatario?.documento ?? null);
+
+  const corpo: NfceBling = {
+    tipo: 1,
+    dataOperacao: dataOperacaoBling(p.referencia.dataIso),
+    itens,
+  };
+
+  // "CPF na nota": só manda destinatário quando há documento. Sem documento =
+  // consumidor não identificado (NFC-e permite e NÃO pede endereço). Um nome
+  // sem CPF não identifica ninguém na NFC-e e poderia reacender a cobrança de
+  // endereço — então é omitido de propósito.
+  if (doc) {
+    corpo.contato = {
+      nome: p.destinatario?.nome?.trim() || "Consumidor final",
+      tipoPessoa: tipoPessoaPorDoc(doc),
+      numeroDocumento: doc,
+    };
+  }
+
+  return corpo;
+}
