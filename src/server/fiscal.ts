@@ -150,6 +150,85 @@ export async function enviarTesteFiscal(): Promise<
   return enviarTeste(g.empresaId);
 }
 
+// PLAN-10 Fase 4b — CPF/CNPJ do cliente (destinatário da NF-e). Qualquer membro
+// pode ver/definir (é cadastral, não é dinheiro; o funcionário também emite).
+// Via service role, escopado à empresa da sessão.
+
+/** Lê o CPF do cliente de uma OS (e se a OS tem cliente). */
+export async function lerCpfClienteOS(
+  osId: string,
+): Promise<{ temCliente: boolean; cpf: string | null }> {
+  const membro = await membroAtual();
+  if (!membro) return { temCliente: false, cpf: null };
+
+  const sb = criarClienteServico();
+  const { data } = await sb
+    .from("ordens_servico")
+    .select("empresa_id, veiculos(cliente_id, clientes(cpf))")
+    .eq("id", osId)
+    .maybeSingle();
+
+  const linha = data as {
+    empresa_id?: string;
+    veiculos?: {
+      cliente_id?: string | null;
+      clientes?: { cpf?: string | null } | null;
+    } | null;
+  } | null;
+
+  if (!linha || linha.empresa_id !== membro.empresaId) {
+    return { temCliente: false, cpf: null };
+  }
+  return {
+    temCliente: !!linha.veiculos?.cliente_id,
+    cpf: linha.veiculos?.clientes?.cpf ?? null,
+  };
+}
+
+/** Grava o CPF/CNPJ do cliente da OS (vazio limpa). Qualquer membro da empresa. */
+export async function salvarCpfCliente(
+  osId: string,
+  cpf: string,
+): Promise<Resultado> {
+  const membro = await membroAtual();
+  if (!membro) return { ok: false, erro: "Faça login de novo." };
+
+  const limpo = cpf.replace(/\D/g, "");
+  if (limpo.length !== 0 && limpo.length !== 11 && limpo.length !== 14) {
+    return { ok: false, erro: "CPF (11 dígitos) ou CNPJ (14 dígitos)." };
+  }
+
+  const sb = criarClienteServico();
+  const { data } = await sb
+    .from("ordens_servico")
+    .select("empresa_id, veiculos(cliente_id)")
+    .eq("id", osId)
+    .maybeSingle();
+  const linha = data as {
+    empresa_id?: string;
+    veiculos?: { cliente_id?: string | null } | null;
+  } | null;
+
+  if (!linha || linha.empresa_id !== membro.empresaId) {
+    return { ok: false, erro: "OS não encontrada." };
+  }
+  const clienteId = linha.veiculos?.cliente_id ?? null;
+  if (!clienteId) {
+    return { ok: false, erro: "Venda de balcão não tem cliente pra identificar." };
+  }
+
+  const { error } = await sb
+    .from("clientes")
+    .update({ cpf: limpo || null })
+    .eq("id", clienteId)
+    .eq("empresa_id", membro.empresaId);
+  if (error) return { ok: false, erro: "Não consegui salvar o CPF. Tente de novo." };
+
+  revalidatePath(`/patrao/os/${osId}`);
+  revalidatePath(`/funcionario/os/${osId}`);
+  return { ok: true };
+}
+
 /**
  * Desconecta a Bling (PLAN-10): limpa o token OAuth e volta o provedor pra
  * "aberto", desligando a integração (o gestor reativa o canal que quiser). Só gestor.

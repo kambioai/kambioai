@@ -15,6 +15,7 @@ import {
   listarVariantesPorItemFuncionario,
 } from "@/lib/dados";
 import { lerConfigFiscal, lerEventoFiscalOS } from "@/lib/fiscal/dados";
+import { lerCpfClienteOS } from "@/server/fiscal";
 import { classeStatus, rotuloStatus } from "@/lib/rotulos";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +27,7 @@ export default async function OrdemDetalheFuncionario({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [os, editavel, catalogo, variantesPorItem, fiscal, eventoFiscal] =
+  const [os, editavel, catalogo, variantesPorItem, fiscal, eventoFiscal, cli] =
     await Promise.all([
       buscarOrdemFuncionario(id),
       buscarIntentOrdemFuncionario(id),
@@ -34,6 +35,7 @@ export default async function OrdemDetalheFuncionario({
       listarVariantesPorItemFuncionario(),
       lerConfigFiscal(),
       lerEventoFiscalOS(id),
+      lerCpfClienteOS(id),
     ]);
 
   return (
@@ -145,7 +147,12 @@ export default async function OrdemDetalheFuncionario({
 
           {/* Nota fiscal (PLAN-9 Fase 4): o funcionário também envia (só venda). */}
           {os.status === "entregue" && fiscal.ativo ? (
-            <BotaoNotaFiscal osId={os.id} ultimo={eventoFiscal} />
+            <BotaoNotaFiscal
+              osId={os.id}
+              ultimo={eventoFiscal}
+              temCliente={cli.temCliente}
+              cpfCliente={cli.cpf}
+            />
           ) : null}
         </>
       )}

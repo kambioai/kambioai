@@ -10,7 +10,7 @@ import {
   estadoCartaoFiscal,
   type EventoFiscalResumo,
 } from "@/lib/fiscal/cartao";
-import { enviarParaNotaFiscal } from "@/server/fiscal";
+import { enviarParaNotaFiscal, salvarCpfCliente } from "@/server/fiscal";
 
 export type { EventoFiscalResumo } from "@/lib/fiscal/cartao";
 
@@ -21,9 +21,13 @@ export type { EventoFiscalResumo } from "@/lib/fiscal/cartao";
 export function BotaoNotaFiscal({
   osId,
   ultimo,
+  temCliente = false,
+  cpfCliente = null,
 }: {
   osId: string;
   ultimo: EventoFiscalResumo | null;
+  temCliente?: boolean;
+  cpfCliente?: string | null;
 }) {
   const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
@@ -45,10 +49,16 @@ export function BotaoNotaFiscal({
   }
 
   const estado = estadoCartaoFiscal(ultimo, enviadoAgora);
+  const mostrarCpf =
+    temCliente && estado !== "emitida" && estado !== "cancelada";
 
   return (
     <Cartao>
       <CartaoTitulo>Nota fiscal</CartaoTitulo>
+
+      {mostrarCpf ? (
+        <CampoCpf osId={osId} inicial={cpfCliente} />
+      ) : null}
 
       {estado === "emitida" ? (
         <>
@@ -194,6 +204,76 @@ function ChaveAcesso({ valor }: { valor: string }) {
           {copiado ? "Copiado" : "Copiar"}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * CPF/CNPJ do cliente — destinatário da NF-e. Qualquer perfil preenche (é dado
+ * cadastral, não dinheiro). Vazio = consumidor não identificado na nota.
+ */
+function CampoCpf({
+  osId,
+  inicial,
+}: {
+  osId: string;
+  inicial: string | null;
+}) {
+  const [valor, setValor] = useState(inicial ?? "");
+  const [salvando, setSalvando] = useState(false);
+  const [feito, setFeito] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function salvar() {
+    setErro(null);
+    setFeito(false);
+    setSalvando(true);
+    const r = await salvarCpfCliente(osId, valor);
+    setSalvando(false);
+    if (!r.ok) {
+      setErro(r.erro);
+      return;
+    }
+    setFeito(true);
+  }
+
+  return (
+    <div className="mb-3 rounded-xl border border-linha bg-fundo px-3 py-3">
+      <label
+        htmlFor={`cpf-${osId}`}
+        className="block text-legenda font-medium text-texto-secundario"
+      >
+        CPF/CNPJ do cliente (na nota)
+      </label>
+      <div className="mt-1 flex items-center gap-2">
+        <input
+          id={`cpf-${osId}`}
+          inputMode="numeric"
+          autoComplete="off"
+          value={valor}
+          onChange={(e) => {
+            setValor(e.target.value);
+            setFeito(false);
+          }}
+          placeholder="Só números (opcional)"
+          className="min-w-0 flex-1 rounded-lg border border-linha bg-superficie px-3 py-2 text-corpo text-texto outline-none focus-visible:border-principal"
+        />
+        <Button
+          variant="secundario"
+          size="sm"
+          onClick={salvar}
+          disabled={salvando}
+        >
+          {salvando ? "Salvando…" : feito ? "Salvo" : "Salvar"}
+        </Button>
+      </div>
+      {erro ? (
+        <p className="mt-2 text-legenda text-erro">{erro}</p>
+      ) : (
+        <p className="mt-2 text-legenda text-texto-secundario">
+          Sem CPF/CNPJ a nota sai como consumidor não identificado.
+        </p>
+      )}
     </div>
   );
 }
