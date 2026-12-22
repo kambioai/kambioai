@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   centavosParaReais,
+  dataOperacaoBling,
   mapearNfeBling,
   soDigitos,
   tipoPessoaPorDoc,
@@ -76,6 +77,14 @@ describe("helpers puros do mapeador Bling", () => {
     expect(centavosParaReais(8000)).toBe(80);
     expect(centavosParaReais(12345)).toBe(123.45);
     expect(centavosParaReais(100)).toBe(1);
+  });
+
+  it("dataOperacao: ISO → YYYY-MM-DD no fuso de São Paulo", () => {
+    expect(dataOperacaoBling("2026-12-22T12:00:00.000Z")).toBe("2026-12-22");
+    // 02:00 UTC ainda é 23:00 do dia anterior em São Paulo (UTC-3)
+    expect(dataOperacaoBling("2026-12-22T02:00:00.000Z")).toBe("2026-12-21");
+    // data inválida não quebra (cai pra hoje, no formato certo)
+    expect(dataOperacaoBling("xxx")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
 

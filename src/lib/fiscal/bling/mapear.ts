@@ -57,6 +57,23 @@ export function centavosParaReais(centavos: number): number {
   return Math.round(centavos) / 100;
 }
 
+/**
+ * Data de operação no formato que a Bling aceita: **`YYYY-MM-DD`** no fuso de
+ * São Paulo (a NF-e usa a data local). Mandar o ISO cru com `T…Z`/milissegundos
+ * fazia a Bling recusar com "Data de operação inválida". `en-CA` formata como
+ * YYYY-MM-DD.
+ */
+export function dataOperacaoBling(iso: string): string {
+  const d = new Date(iso);
+  const quando = Number.isNaN(d.getTime()) ? new Date() : d;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(quando);
+}
+
 export function mapearNfeBling(p: PayloadFiscal): NfeBling {
   // NF-e de PEÇA: só produto. Serviço (NFS-e) é outra fase.
   const itens = p.itens
@@ -72,7 +89,7 @@ export function mapearNfeBling(p: PayloadFiscal): NfeBling {
 
   return {
     tipo: 1,
-    dataOperacao: p.referencia.dataIso,
+    dataOperacao: dataOperacaoBling(p.referencia.dataIso),
     contato: {
       nome: p.destinatario?.nome?.trim() || "Consumidor não identificado",
       tipoPessoa: tipoPessoaPorDoc(doc),
