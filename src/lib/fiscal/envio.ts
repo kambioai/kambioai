@@ -9,6 +9,7 @@ import "server-only";
 
 import { buscarIntentOrdem, buscarIntentOrdemFuncionario } from "@/lib/dados";
 import { assinarHmac, CABECALHO_ASSINATURA } from "@/lib/fiscal/assinatura";
+import { despacharBling } from "@/lib/fiscal/bling/emitir";
 import { decifrar } from "@/lib/fiscal/cripto";
 import {
   montarPayloadFiscal,
@@ -162,15 +163,6 @@ export async function despacharEmissao(
     };
   }
 
-  // PLAN-10: ramo por provedor. "aberto" (PLAN-9) segue abaixo; "bling" (conector
-  // nativo) é ligado na Fase 3 (despacharBling). Até lá, stub honesto.
-  if (normalizarProvedor(config.provedor) === "bling") {
-    return {
-      ok: false,
-      erro: "Conector Bling em configuração — disponível em breve.",
-    };
-  }
-
   const editavel =
     papel === "funcionario"
       ? await buscarIntentOrdemFuncionario(osId)
@@ -195,6 +187,22 @@ export async function despacharEmissao(
     .select("nome")
     .eq("id", ctx.empresaId)
     .maybeSingle();
+
+  // CPF/CNPJ + nome do destinatário (a NF-e exige). Via service role, independe
+  // do papel — mesmo a OS lançada por funcionário carrega o cliente do veículo.
+  const { data: osCli } = await sb
+    .from("ordens_servico")
+    .select("veiculos(clientes(nome, cpf))")
+    .eq("id", osId)
+    .maybeSingle();
+  const cli =
+    (
+      osCli as {
+        veiculos?: {
+          clientes?: { nome?: string | null; cpf?: string | null } | null;
+        } | null;
+      } | null
+    )?.veiculos?.clientes ?? null;
 
   const emitente: EmitenteFiscal = {
     nome: emp?.nome ?? "Oficina",
@@ -223,8 +231,8 @@ export async function despacharEmissao(
       km: intent.km,
       dataIso: new Date().toISOString(),
     },
-    cliente: intent.clienteNome
-      ? { nome: intent.clienteNome, telefone: null }
+    cliente: cli
+      ? { nome: cli.nome ?? null, telefone: null, documento: cli.cpf ?? null }
       : null,
     pagamento: {
       forma: intent.forma ?? "indefinido",
@@ -232,6 +240,12 @@ export async function despacharEmissao(
     },
     itens,
   });
+
+  // PLAN-10: ramo por provedor. bling = conector nativo (emite na Bling);
+  // aberto = integração webhook/API (PLAN-9).
+  if (normalizarProvedor(config.provedor) === "bling") {
+    return despacharBling(ctx.empresaId, osId, payload);
+  }
 
   return despachar(
     sb,
@@ -264,6 +278,21 @@ export async function enviarCancelamento(osId: string): Promise<void> {
       .limit(1)
       .maybeSingle();
     if (!ev) return;
+
+    // PLAN-10: no conector nativo, quem emitiu foi a Bling — cancelar a nota é
+    // ação fiscal (prazo legal) que o dono faz lá. O Kambio só registra o aviso.
+    if (normalizarProvedor(config.provedor) === "bling") {
+      await sb.from("fiscal_eventos").insert({
+        empresa_id: ctx.empresaId,
+        os_id: osId,
+        tipo: "cancelamento",
+        status: "cancelado",
+        tentativas: 1,
+        ultima_resposta:
+          "OS cancelada no Kambio. Cancele a nota na Bling (ação fiscal com prazo legal).",
+      });
+      return;
+    }
 
     await despachar(
       sb,

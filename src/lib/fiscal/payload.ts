@@ -61,7 +61,12 @@ export interface PayloadFiscal {
     veiculo: string;
     dataIso: string;
   };
-  destinatario: { nome: string | null; telefone: string | null } | null;
+  destinatario: {
+    nome: string | null;
+    telefone: string | null;
+    /** CPF/CNPJ do cliente (só dígitos ou como digitado); null se não identificado. */
+    documento: string | null;
+  } | null;
   pagamento: { forma: string; parcelas: number | null };
   itens: ItemFiscalPayload[];
   totais: {
@@ -98,7 +103,11 @@ export function montarPayloadFiscal(entrada: {
     km: number | null;
     dataIso: string;
   };
-  cliente: { nome: string | null; telefone: string | null } | null;
+  cliente: {
+    nome: string | null;
+    telefone: string | null;
+    documento: string | null;
+  } | null;
   pagamento: { forma: string; parcelas: number | null };
   itens: ItemFiscalEntrada[];
 }): PayloadFiscal {

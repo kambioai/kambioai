@@ -37,7 +37,7 @@ function montarExemplo() {
       km: 45000,
       dataIso: "2026-12-19T12:00:00.000Z",
     },
-    cliente: { nome: "João", telefone: "17999990000" },
+    cliente: { nome: "João", telefone: "17999990000", documento: null },
     pagamento: { forma: "credito", parcelas: 2 },
     itens: [
       {
