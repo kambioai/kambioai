@@ -46,7 +46,8 @@ interface CartaoVoz {
     foraDoCatalogo: boolean;
     codigo: string | null;
     aplicacaoRotulo: string | null;
-    opcoes: { varianteId: string; rotulo: string; precoCentavos: number }[] | null;
+    opcoes:
+      { varianteId: string; rotulo: string; precoCentavos: number }[] | null;
     semVariante: boolean;
   }[];
   totalCentavos: number;
@@ -82,7 +83,7 @@ type Modo =
   | "lembrete"
   | "salvo";
 
-const LIMITE_SEGUNDOS = 60;
+// Áudio SEM limite de duração: a gravação só para quando o usuário manda.
 // Abaixo disso o áudio é silêncio/mic mudo: nem vale mandar pro Whisper.
 const TAMANHO_MINIMO_AUDIO = 1200;
 
@@ -118,7 +119,7 @@ function escolherMime(): string | undefined {
 }
 
 /**
- * Registro por voz (CLAUDE.md §6). Grava no navegador (até 60 s) ou digita →
+ * Registro por voz (CLAUDE.md §6). Grava no navegador (sem limite de tempo) ou digita →
  * servidor interpreta (Gemini) e calcula → cartão de confirmação → grava a OS.
  * Tudo que funciona por voz também funciona digitando.
  */
@@ -163,16 +164,50 @@ export function TelaFalar({
   const pedacosRef = useRef<Blob[]>([]);
   const canceladoRef = useRef(false);
   const intervaloRef = useRef<number | null>(null);
-  const timeoutRef = useRef<number | null>(null);
   const prepRef = useRef<number | null>(null);
+  // Trava o desligamento automático da tela do celular enquanto grava: sem isso,
+  // o auto-bloqueio (ex.: 30 s) oculta a aba, o navegador suspende a página e o
+  // MediaRecorder para — a gravação era interrompida sozinha. — Fix tela.
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
   function limparTimers() {
-    if (intervaloRef.current !== null) window.clearInterval(intervaloRef.current);
-    if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
+    if (intervaloRef.current !== null)
+      window.clearInterval(intervaloRef.current);
     if (prepRef.current !== null) window.clearTimeout(prepRef.current);
     intervaloRef.current = null;
-    timeoutRef.current = null;
     prepRef.current = null;
+  }
+
+  /** Pede pro sistema NÃO apagar a tela enquanto grava (Screen Wake Lock API).
+   * Mantém a aba visível, então o MediaRecorder continua capturando. */
+  async function manterTelaAcesa() {
+    try {
+      if ("wakeLock" in navigator) {
+        wakeLockRef.current = await navigator.wakeLock.request("screen");
+      }
+    } catch {
+      // O navegador pode negar (bateria baixa, sem suporte): seguimos sem travar.
+    }
+  }
+
+  /** O Wake Lock cai quando a aba fica oculta; ao voltar visível, reativa se
+   * ainda estiver gravando. Referência estável (ref) pra dar removeEventListener. */
+  const reativarTelaRef = useRef(() => {
+    if (
+      document.visibilityState === "visible" &&
+      gravadorRef.current?.state === "recording"
+    ) {
+      void manterTelaAcesa();
+    }
+  });
+
+  /** Libera a trava da tela quando a gravação termina/cancela. */
+  function liberarTela() {
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", reativarTelaRef.current);
+    }
+    wakeLockRef.current?.release().catch(() => {});
+    wakeLockRef.current = null;
   }
 
   async function iniciarGravacao() {
@@ -201,7 +236,10 @@ export function TelaFalar({
         },
       });
       const mime = escolherMime();
-      const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const mr = new MediaRecorder(
+        stream,
+        mime ? { mimeType: mime } : undefined,
+      );
       pedacosRef.current = [];
       mr.ondataavailable = (e) => {
         if (e.data.size > 0) pedacosRef.current.push(e.data);
@@ -209,6 +247,7 @@ export function TelaFalar({
       mr.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
         limparTimers();
+        liberarTela();
         // Cancelado pelo usuário: descarta sem chamar a IA (M4.1).
         if (canceladoRef.current) {
           canceladoRef.current = false;
@@ -235,6 +274,9 @@ export function TelaFalar({
       gravadorRef.current = mr;
       // timeslice curto: o Chrome passa a emitir dados desde o 1º instante.
       mr.start(100);
+      // Impede o celular de apagar a tela (e suspender a gravação) enquanto grava.
+      void manterTelaAcesa();
+      document.addEventListener("visibilitychange", reativarTelaRef.current);
       setSegundos(0);
       // Warm-up: o microfone leva um instante pra captar de verdade. Só
       // liberamos a fala ("Pode falar") depois disso, pra não perder a placa.
@@ -243,15 +285,11 @@ export function TelaFalar({
         if (gravadorRef.current?.state !== "recording" || canceladoRef.current)
           return;
         setModo("gravando");
-        // Timer visível (M4.4): conta os segundos até o limite.
+        // Timer visível (M4.4): conta os segundos. Sem teto — grava até o usuário
+        // tocar em parar.
         intervaloRef.current = window.setInterval(() => {
           setSegundos((s) => s + 1);
         }, 1000);
-        // Limite de 60 s — só o teto; o áudio só vai quando o usuário manda parar.
-        timeoutRef.current = window.setTimeout(() => {
-          if (gravadorRef.current?.state === "recording")
-            gravadorRef.current.stop();
-        }, LIMITE_SEGUNDOS * 1000);
       }, 600);
     } catch {
       setErro("Não consegui acessar o microfone. Você pode digitar abaixo.");
@@ -516,7 +554,10 @@ export function TelaFalar({
                 key={i}
                 className="flex items-center gap-2 text-legenda text-atencao"
               >
-                <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <TriangleAlert
+                  className="h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
                 {a}
               </li>
             ))}
@@ -585,7 +626,10 @@ export function TelaFalar({
                 key={i}
                 className="flex items-center gap-2 text-legenda text-atencao"
               >
-                <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <TriangleAlert
+                  className="h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
                 {a}
               </li>
             ))}
@@ -636,7 +680,11 @@ export function TelaFalar({
     return (
       <section className="flex min-h-[60dvh] flex-col items-center justify-center gap-5 text-center">
         <div className="grid h-16 w-16 place-items-center rounded-full bg-confirmado/10 text-confirmado">
-          <CheckCircle2 className="h-9 w-9" strokeWidth={2} aria-hidden="true" />
+          <CheckCircle2
+            className="h-9 w-9"
+            strokeWidth={2}
+            aria-hidden="true"
+          />
         </div>
         <h1 className="font-grotesk text-titulo font-bold text-principal">
           Registrado!
@@ -665,137 +713,149 @@ export function TelaFalar({
   const preparando = modo === "preparando";
   const ativo = gravando || preparando;
   return (
-    <section className="flex min-h-[60dvh] flex-col items-center justify-center gap-6 text-center">
+    <div className="flex min-h-[78dvh] flex-col">
+      {/* Título da seção: topo à esquerda, indica que o usuário está em "Falar". */}
       <h1 className="font-grotesk text-titulo font-bold text-principal">
         Falar
       </h1>
 
-      {/* Timer visível durante a gravação (M4.4) */}
-      {gravando ? (
-        <div
-          className="flex items-center gap-2 rounded-full bg-fundo px-4 py-1.5"
-          role="timer"
-          aria-live="polite"
-        >
-          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destaque" />
-          <span className="font-grotesk text-titulo font-bold tabular-nums text-principal">
-            {mmss(segundos)}
-          </span>
-          <span className="text-legenda text-texto-secundario">
-            / {mmss(LIMITE_SEGUNDOS)}
-          </span>
-        </div>
-      ) : preparando ? (
-        <div className="flex items-center gap-2 rounded-full bg-fundo px-4 py-1.5">
-          <span className="h-2.5 w-2.5 animate-ping rounded-full bg-destaque" />
-          <span className="text-legenda font-medium text-texto-secundario">
-            Preparando o microfone…
-          </span>
-        </div>
-      ) : null}
+      {/* Exemplos (M4.2): área central que cresce e centraliza a lista, pra o
+          espaço acima (título) e abaixo (botão) ficarem iguais. */}
+      <div className="flex flex-1 items-center justify-center">
+        {!ativo && exemplos.length > 0 ? (
+          <div className="w-full max-w-sm space-y-2 text-left">
+            <p className="text-legenda font-medium text-texto-secundario">
+              Exemplos:
+            </p>
+            <ul className="space-y-2">
+              {exemplos.map((ex) => (
+                <li
+                  key={ex.tipo}
+                  className="rounded-xl border border-linha bg-superficie px-3 py-2"
+                >
+                  <span className="block text-legenda font-medium text-principal">
+                    {ex.tipo}
+                  </span>
+                  <span className="block text-legenda text-texto-secundario">
+                    “{ex.frase}”
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
 
-      {erro ? (
-        <p className="max-w-sm rounded-xl bg-erro-fundo px-3 py-2 text-legenda text-erro">
-          {erro}
-        </p>
-      ) : null}
-
-      {ativo ? (
-        <button
-          type="button"
-          onClick={pararGravacao}
-          disabled={preparando}
-          aria-label="Parar e enviar"
-          className="grid h-24 w-24 animate-pulse place-items-center rounded-full bg-destaque text-white shadow-lg shadow-destaque/30 disabled:opacity-70"
-        >
-          <Square className="h-9 w-9" fill="currentColor" aria-hidden="true" />
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={iniciarGravacao}
-          aria-label="Começar a falar"
-          className="grid h-24 w-24 place-items-center rounded-full bg-destaque text-white shadow-lg shadow-destaque/30 outline-none transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-destaque focus-visible:ring-offset-2"
-        >
-          <Mic className="h-10 w-10" strokeWidth={2} aria-hidden="true" />
-        </button>
-      )}
-
-      {gravando ? (
-        <div className="flex flex-col items-center gap-3">
-          <p className="text-corpo font-medium text-principal">
-            Pode falar!{" "}
-            <span className="font-normal text-texto-secundario">
-              Toque no quadrado pra enviar
-            </span>
+      <section className="flex flex-col items-center gap-6 text-center">
+        {erro ? (
+          <p className="max-w-sm rounded-xl bg-erro-fundo px-3 py-2 text-legenda text-erro">
+            {erro}
           </p>
-          <Button
-            variant="secundario"
-            onClick={cancelarGravacao}
-            className="gap-2"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-            Cancelar
-          </Button>
-        </div>
-      ) : preparando ? (
-        <p className="text-legenda text-texto-secundario">
-          Espere o “Pode falar” pra não perder a placa…
-        </p>
-      ) : (
-        <p className="text-legenda text-texto-secundario">Toque e fale</p>
-      )}
+        ) : null}
 
-      {/* Exemplos (M4.2): alinhados à esquerda, um embaixo do outro */}
-      {!ativo && exemplos.length > 0 ? (
-        <ul className="w-full max-w-sm space-y-2 text-left">
-          {exemplos.map((ex) => (
-            <li
-              key={ex.tipo}
-              className="rounded-xl border border-linha bg-superficie px-3 py-2"
-            >
-              <span className="block text-legenda font-medium text-principal">
-                {ex.tipo}
-              </span>
-              <span className="block text-legenda text-texto-secundario">
-                “{ex.frase}”
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {/* Digitar */}
-      {digitando ? (
-        <div className="w-full max-w-sm space-y-2">
-          <textarea
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            rows={3}
-            placeholder='Ex.: "Honda CG placa ABC1D23, troquei a pastilha, 150 no crédito em 2x"'
-            className="w-full rounded-xl border border-linha bg-superficie p-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal"
-          />
-          <Button
-            className="w-full"
-            onClick={() => texto.trim() && enviar({ texto })}
-            disabled={texto.trim() === ""}
+        {/* Timer visível durante a gravação (M4.4) */}
+        {gravando ? (
+          <div
+            className="flex items-center gap-2 rounded-full bg-fundo px-4 py-1.5"
+            role="timer"
+            aria-live="polite"
           >
-            Interpretar
-          </Button>
-        </div>
-      ) : !ativo ? (
-        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destaque" />
+            <span className="font-grotesk text-titulo font-bold tabular-nums text-principal">
+              {mmss(segundos)}
+            </span>
+          </div>
+        ) : preparando ? (
+          <div className="flex items-center gap-2 rounded-full bg-fundo px-4 py-1.5">
+            <span className="h-2.5 w-2.5 animate-ping rounded-full bg-destaque" />
+            <span className="text-legenda font-medium text-texto-secundario">
+              Preparando o microfone…
+            </span>
+          </div>
+        ) : null}
+
+        {ativo ? (
           <button
             type="button"
-            onClick={() => setDigitando(true)}
-            className="inline-flex items-center gap-2 text-corpo font-medium text-principal outline-none hover:underline focus-visible:underline"
+            onClick={pararGravacao}
+            disabled={preparando}
+            aria-label="Parar e enviar"
+            className="grid h-24 w-24 animate-pulse place-items-center rounded-full bg-destaque text-white shadow-lg shadow-destaque/30 disabled:opacity-70"
           >
-            <Keyboard className="h-5 w-5" aria-hidden="true" />
-            Prefiro digitar
+            <Square
+              className="h-9 w-9"
+              fill="currentColor"
+              aria-hidden="true"
+            />
           </button>
-          {podeEditarLogo ? <BotaoLogo logoUrlInicial={logoUrl} /> : null}
-        </div>
-      ) : null}
-    </section>
+        ) : (
+          <button
+            type="button"
+            onClick={iniciarGravacao}
+            aria-label="Começar a falar"
+            className="grid h-24 w-24 place-items-center rounded-full bg-destaque text-white shadow-lg shadow-destaque/30 outline-none transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-destaque focus-visible:ring-offset-2"
+          >
+            <Mic className="h-10 w-10" strokeWidth={2} aria-hidden="true" />
+          </button>
+        )}
+
+        {gravando ? (
+          <div className="flex flex-col items-center gap-3">
+            <p className="text-corpo font-medium text-principal">
+              Pode falar!{" "}
+              <span className="font-normal text-texto-secundario">
+                Toque no quadrado pra enviar
+              </span>
+            </p>
+            <Button
+              variant="secundario"
+              onClick={cancelarGravacao}
+              className="gap-2"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+              Cancelar
+            </Button>
+          </div>
+        ) : preparando ? (
+          <p className="text-legenda text-texto-secundario">
+            Espere o “Pode falar” pra não perder a placa…
+          </p>
+        ) : (
+          <p className="text-legenda text-texto-secundario">Toque e fale</p>
+        )}
+
+        {/* Digitar */}
+        {digitando ? (
+          <div className="w-full max-w-sm space-y-2">
+            <textarea
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              rows={3}
+              placeholder='Ex.: "Honda CG placa ABC1D23, troquei a pastilha, 150 no crédito em 2x"'
+              className="w-full rounded-xl border border-linha bg-superficie p-3 text-corpo text-texto outline-none placeholder:text-texto-secundario focus-visible:ring-2 focus-visible:ring-principal"
+            />
+            <Button
+              className="w-full"
+              onClick={() => texto.trim() && enviar({ texto })}
+              disabled={texto.trim() === ""}
+            >
+              Interpretar
+            </Button>
+          </div>
+        ) : !ativo ? (
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+            <button
+              type="button"
+              onClick={() => setDigitando(true)}
+              className="inline-flex items-center gap-2 text-corpo font-medium text-principal outline-none hover:underline focus-visible:underline"
+            >
+              <Keyboard className="h-5 w-5" aria-hidden="true" />
+              Prefiro digitar
+            </button>
+            {podeEditarLogo ? <BotaoLogo logoUrlInicial={logoUrl} /> : null}
+          </div>
+        ) : null}
+      </section>
+    </div>
   );
 }
