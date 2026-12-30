@@ -1,24 +1,21 @@
 import { NextResponse } from "next/server";
 
-import { buscarIntentOrdem, buscarIntentOrdemFuncionario } from "@/lib/dados";
 import { montarComprovante, type ItemPdf } from "@/lib/pdf/comprovante";
 import { gerarPdfBuffer } from "@/lib/pdf/documento-orcamento";
-import { membroAtual } from "@/lib/permissoes";
 import { placaMaiuscula } from "@/lib/placa";
+import { rotuloPagamento } from "@/lib/rotulos";
 import { criarClienteServidor } from "@/lib/supabase/server";
-import {
-  carregarContexto,
-  intentSchema,
-  processar,
-  type IntentOS,
-} from "@/server/voz-core";
+import type { OSDocumento } from "@/lib/os/documento";
+import { lerOSParaDocumento } from "@/server/documento-os";
+import { carregarContexto, intentSchema, processar } from "@/server/voz-core";
 
 // POST /api/pdf — gera o PDF do orçamento/OS. Dois caminhos:
 //  • { intent }  → a partir do cartão de confirmação (botão "Gerar PDF" na voz);
 //  • { osId }    → a partir de uma OS/orçamento já salvo (botão no Pátio).
-// Em ambos o servidor recalcula (processar) e monta o comprovante SÓ com valores
-// de venda — nunca custo/taxa/lucro (nem o funcionário recebe esses números). No
-// caminho { osId } o funcionário lê a OS pelas VIEWS sem dinheiro.
+// No { osId } o PDF sai com o que foi SALVO na venda (PLAN-11 Fase 1): preço,
+// tipo e total — reajuste no catálogo não muda documento antigo. No { intent } a
+// OS ainda não existe, então o servidor calcula (processar). Nos dois, SÓ valores
+// de venda: nunca custo/taxa/lucro (o funcionário também gera).
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
@@ -44,47 +41,48 @@ export async function POST(req: Request) {
 
   const corpo = await req.json().catch(() => null);
 
-  // Caminho { osId }: reconstrói o intent da OS salva (patrão lê a OS completa;
-  // funcionário lê pelas views sem dinheiro). Caminho { intent }: valida o que
-  // veio do cartão.
-  let intent: IntentOS;
+  let doc: Omit<OSDocumento, "id">;
   const osId: unknown = corpo?.osId;
   if (typeof osId === "string" && osId.length > 0) {
-    const membro = await membroAtual();
-    if (!membro) {
-      return NextResponse.json({ erro: "Não autenticado." }, { status: 401 });
-    }
-    const editavel =
-      membro.papel !== "funcionario"
-        ? await buscarIntentOrdem(osId)
-        : await buscarIntentOrdemFuncionario(osId);
-    if (!editavel) {
+    const salva = await lerOSParaDocumento(osId, ctx.empresaId);
+    if (!salva) {
       return NextResponse.json(
         { erro: "OS não encontrada." },
         { status: 404 },
       );
     }
-    intent = editavel.intent;
+    doc = salva;
   } else {
     const parsed = intentSchema.safeParse(corpo?.intent);
     if (!parsed.success) {
       return NextResponse.json({ erro: "Dados inválidos." }, { status: 400 });
     }
-    intent = parsed.data;
+    const intent = parsed.data;
+    const { resolvidos, totais } = processar(ctx, intent);
+    doc = {
+      status: intent.status,
+      forma: intent.forma,
+      parcelas: intent.parcelas,
+      placa: intent.placa,
+      marca: intent.marca,
+      modelo: intent.modelo,
+      ano: intent.ano,
+      km: intent.km,
+      cliente: intent.clienteNome
+        ? { nome: intent.clienteNome, documento: null }
+        : null,
+      itens: resolvidos,
+      totalCentavos: totais.totalCentavos,
+    };
   }
 
-  const { resolvidos, totais, cartao } = processar(ctx, intent);
-
-  // Tipo de cada item (produto/serviço) vem do catálogo; avulso conta como produto.
-  // `codigo` = peça por carro/ano (SKU) resolvida — valor de venda, nunca custo.
-  const itens: ItemPdf[] = resolvidos.map((r) => ({
-    descricao: r.descricao,
-    quantidade: r.quantidade,
-    precoCentavos: r.precoCentavos,
-    tipo: r.itemId
-      ? (ctx.catalogo.find((c) => c.id === r.itemId)?.tipo ?? "produto")
-      : "produto",
-    codigo: r.codigo,
+  // Lista explícita de campos: `resolvidos` tem custo e ele não pode seguir.
+  const itens: ItemPdf[] = doc.itens.map((it) => ({
+    descricao: it.descricao,
+    quantidade: it.quantidade,
+    precoCentavos: it.precoCentavos,
+    tipo: it.tipo,
+    codigo: it.codigo,
   }));
 
   const sb = await criarClienteServidor();
@@ -104,29 +102,30 @@ export async function POST(req: Request) {
   // Tipo do documento: orçamento (sem pagamento), OS (paga) ou RECIBO de entrega
   // (só quando pedido e a OS está entregue). O recibo tem o mesmo conteúdo (só
   // venda), com carimbo "RECIBO DE ENTREGA".
-  const ehOrcamento = intent.status
-    ? intent.status === "orcamento"
-    : !intent.forma;
   const querRecibo = corpo?.recibo === true;
   const tipo =
-    querRecibo && intent.status === "entregue"
+    querRecibo && doc.status === "entregue"
       ? "recibo"
-      : ehOrcamento
+      : doc.status === "orcamento"
         ? "orcamento"
         : "os";
 
+  const pagamento = doc.forma
+    ? `${rotuloPagamento[doc.forma]}${doc.parcelas > 1 ? ` ${doc.parcelas}×` : ""}`
+    : "Pendente";
+
   const dados = montarComprovante({
     oficina: emp?.nome ?? "Oficina",
-    placa: intent.placa ? placaMaiuscula(intent.placa) : null,
-    marca: intent.marca,
-    modelo: intent.modelo,
-    ano: intent.ano,
-    km: intent.km,
-    cliente: intent.clienteNome,
-    pagamento: cartao.pagamentoRotulo,
+    placa: doc.placa ? placaMaiuscula(doc.placa) : null,
+    marca: doc.marca,
+    modelo: doc.modelo,
+    ano: doc.ano,
+    km: doc.km,
+    cliente: doc.cliente?.nome ?? null,
+    pagamento,
     tipo,
     itens,
-    totalCentavos: totais.totalCentavos,
+    totalCentavos: doc.totalCentavos,
     dataRotulo,
   });
 

@@ -7,7 +7,6 @@
 
 import "server-only";
 
-import { buscarIntentOrdem, buscarIntentOrdemFuncionario } from "@/lib/dados";
 import { assinarHmac, CABECALHO_ASSINATURA } from "@/lib/fiscal/assinatura";
 import { despacharBling } from "@/lib/fiscal/bling/emitir";
 import { decifrar } from "@/lib/fiscal/cripto";
@@ -18,9 +17,9 @@ import {
 } from "@/lib/fiscal/payload";
 import { normalizarProvedor } from "@/lib/fiscal/provedor";
 import { criarClienteServico } from "@/lib/supabase/service";
-import { carregarContexto, processar } from "@/server/voz-core";
+import { lerOSParaDocumento } from "@/server/documento-os";
+import { carregarContexto } from "@/server/voz-core";
 import type { Json } from "@/types/supabase";
-import type { Papel } from "@/types";
 
 type ClienteServico = ReturnType<typeof criarClienteServico>;
 
@@ -147,10 +146,7 @@ async function despachar(
 }
 
 /** Envia a OS pronta pro sistema fiscal. Qualquer membro (o pacote não tem custo). */
-export async function despacharEmissao(
-  osId: string,
-  papel: Papel,
-): Promise<ResultadoEnvio> {
+export async function despacharEmissao(osId: string): Promise<ResultadoEnvio> {
   const ctx = await carregarContexto();
   if (!ctx) return { ok: false, erro: "Faça login de novo." };
 
@@ -163,23 +159,18 @@ export async function despacharEmissao(
     };
   }
 
-  const editavel =
-    papel === "funcionario"
-      ? await buscarIntentOrdemFuncionario(osId)
-      : await buscarIntentOrdem(osId);
-  if (!editavel) return { ok: false, erro: "OS não encontrada." };
+  // A OS como foi SALVA (preço cobrado), não recalculada pelo catálogo de hoje.
+  const doc = await lerOSParaDocumento(osId, ctx.empresaId);
+  if (!doc) return { ok: false, erro: "OS não encontrada." };
 
-  const { resolvidos } = processar(ctx, editavel.intent);
-  const intent = editavel.intent;
-
-  const itens: ItemFiscalEntrada[] = resolvidos.map((r) => ({
-    descricao: r.descricao,
-    tipo: r.itemId
-      ? (ctx.catalogo.find((c) => c.id === r.itemId)?.tipo ?? "produto")
-      : "produto",
-    quantidade: r.quantidade,
-    precoUnitarioCentavos: r.precoCentavos,
-    codigo: r.codigo,
+  const itens: ItemFiscalEntrada[] = doc.itens.map((it) => ({
+    descricao: it.descricao,
+    // Avulso sem definição segue como peça, como sempre foi. A trava que pergunta
+    // antes de enviar entra na PLAN-11 Fase 6.
+    tipo: it.tipo ?? "produto",
+    quantidade: it.quantidade,
+    precoUnitarioCentavos: it.precoCentavos,
+    codigo: it.codigo,
   }));
 
   const { data: emp } = await sb
@@ -187,22 +178,6 @@ export async function despacharEmissao(
     .select("nome")
     .eq("id", ctx.empresaId)
     .maybeSingle();
-
-  // CPF/CNPJ + nome do destinatário (a NF-e exige). Via service role, independe
-  // do papel — mesmo a OS lançada por funcionário carrega o cliente do veículo.
-  const { data: osCli } = await sb
-    .from("ordens_servico")
-    .select("veiculos(clientes(nome, cpf))")
-    .eq("id", osId)
-    .maybeSingle();
-  const cli =
-    (
-      osCli as {
-        veiculos?: {
-          clientes?: { nome?: string | null; cpf?: string | null } | null;
-        } | null;
-      } | null
-    )?.veiculos?.clientes ?? null;
 
   const emitente: EmitenteFiscal = {
     nome: emp?.nome ?? "Oficina",
@@ -224,19 +199,23 @@ export async function despacharEmissao(
     emitente,
     os: {
       id: osId,
-      placa: intent.placa,
-      marca: intent.marca,
-      modelo: intent.modelo,
-      ano: intent.ano,
-      km: intent.km,
+      placa: doc.placa,
+      marca: doc.marca,
+      modelo: doc.modelo,
+      ano: doc.ano,
+      km: doc.km,
       dataIso: new Date().toISOString(),
     },
-    cliente: cli
-      ? { nome: cli.nome ?? null, telefone: null, documento: cli.cpf ?? null }
+    cliente: doc.cliente
+      ? {
+          nome: doc.cliente.nome,
+          telefone: null,
+          documento: doc.cliente.documento,
+        }
       : null,
     pagamento: {
-      forma: intent.forma ?? "indefinido",
-      parcelas: intent.forma === "credito" ? intent.parcelas : null,
+      forma: doc.forma ?? "indefinido",
+      parcelas: doc.forma === "credito" ? doc.parcelas : null,
     },
     itens,
   });

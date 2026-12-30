@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Esqueleto } from "@/components/ui/esqueleto";
 import type { VarianteFuncionario } from "@/lib/dados";
 import type { IntentOS } from "@/server/voz-core";
+import type { TipoItem } from "@/types";
 
 interface CartaoVoz {
   placa: string | null;
@@ -44,6 +45,7 @@ interface CartaoVoz {
     quantidade: number;
     precoCentavos: number;
     foraDoCatalogo: boolean;
+    tipo: TipoItem | null;
     codigo: string | null;
     aplicacaoRotulo: string | null;
     opcoes:
@@ -390,6 +392,17 @@ export function TelaFalar({
     await aplicarCorrecao(novoIntent);
   }
 
+  /** PLAN-11: usuário disse se o item avulso é peça ou serviço. */
+  async function aoEscolherTipo(idx: number, tipo: TipoItem) {
+    if (!cartao) return;
+    await aplicarCorrecao({
+      ...cartao.intent,
+      itens: cartao.intent.itens.map((it, i) =>
+        i === idx ? { ...it, tipo } : it,
+      ),
+    });
+  }
+
   /** M4.7: item fora do catálogo foi cadastrado → re-casa na OS e recalcula. */
   async function aoCadastrarItem(novoId: string) {
     if (!cartao || cadastrandoItem === null) return;
@@ -577,6 +590,7 @@ export function TelaFalar({
             cartao.mostrarDinheiro ? (i) => setCadastrandoItem(i) : undefined
           }
           onEscolherVariante={aoEscolherVariante}
+          onEscolherTipo={aoEscolherTipo}
           onGerarPdf={gerarPdf}
           gerandoPdf={gerandoPdf}
           salvando={salvando}

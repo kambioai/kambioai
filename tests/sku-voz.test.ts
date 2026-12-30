@@ -75,6 +75,7 @@ function intent(opts: {
         custoAvulsoReais: null,
         precoAvulsoReais: null,
         varianteId: opts.varianteId ?? null,
+        tipo: null,
       },
     ],
     forma: "pix",

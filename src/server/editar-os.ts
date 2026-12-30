@@ -127,6 +127,7 @@ export async function editarOS(
     quantidade: r.quantidade,
     preco: r.precoCentavos,
     custo: r.custoCentavos,
+    tipo: r.tipo, // peça/serviço (o banco usa o do catálogo quando há item)
   }));
 
   const { error } = await sb.rpc("atualizar_os", {

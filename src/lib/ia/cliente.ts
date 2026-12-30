@@ -80,11 +80,12 @@ export const JSON_SCHEMA = {
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["descricao", "preco", "custo"],
+          required: ["descricao", "preco", "custo", "tipo"],
           properties: {
             descricao: { type: "string" },
             preco: { type: ["number", "null"] },
             custo: { type: ["number", "null"] },
+            tipo: { type: ["string", "null"], enum: ["produto", "servico", null] },
           },
         },
       },

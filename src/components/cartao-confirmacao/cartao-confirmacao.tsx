@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { Plus, TriangleAlert } from "lucide-react";
 
+import { EscolhaTipo } from "@/components/cartao-confirmacao/escolha-tipo";
 import { Button } from "@/components/ui/button";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import { cn } from "@/lib/utils";
+import type { TipoItem } from "@/types";
 
 /**
  * Cartão de confirmação de voz (CLAUDE.md §6). Nada salva sem passar por aqui.
@@ -23,6 +25,8 @@ export interface DadosConfirmacao {
     quantidade: number;
     precoCentavos: number;
     foraDoCatalogo?: boolean;
+    /** Peça ou serviço; null = avulso a definir. */
+    tipo?: TipoItem | null;
     // SKU (PLAN-4 Fase 2):
     codigo?: string | null;
     aplicacaoRotulo?: string | null;
@@ -41,6 +45,7 @@ export function CartaoConfirmacao({
   onCorrigir,
   onCadastrarItem,
   onEscolherVariante,
+  onEscolherTipo,
   onGerarPdf,
   gerandoPdf = false,
   salvando = false,
@@ -55,6 +60,8 @@ export function CartaoConfirmacao({
   onCadastrarItem?: (index: number) => void;
   /** SKU (Fase 2): usuário escolhe a versão quando há mais de uma variante. */
   onEscolherVariante?: (index: number, varianteId: string) => void;
+  /** PLAN-11: diz se o item fora do catálogo é peça ou serviço. */
+  onEscolherTipo?: (index: number, tipo: TipoItem) => void;
   /** Fase 7: gera o PDF do orçamento/OS (só valores de venda). */
   onGerarPdf?: () => void;
   gerandoPdf?: boolean;
@@ -121,6 +128,17 @@ export function CartaoConfirmacao({
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Cadastrar item
                 </button>
+              </div>
+            ) : null}
+
+            {onEscolherTipo && item.foraDoCatalogo ? (
+              <div className="mt-1.5">
+                <EscolhaTipo
+                  valor={item.tipo ?? null}
+                  descricao={item.descricao}
+                  desabilitado={salvando}
+                  onEscolher={(tipo) => onEscolherTipo(i, tipo)}
+                />
               </div>
             ) : null}
 

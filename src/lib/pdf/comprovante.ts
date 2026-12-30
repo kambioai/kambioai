@@ -11,7 +11,8 @@ export interface ItemPdf {
   quantidade: number;
   /** preço de venda UNITÁRIO em centavos. */
   precoCentavos: number;
-  tipo: "produto" | "servico";
+  /** null = avulso a definir; aparece junto das peças. */
+  tipo: "produto" | "servico" | null;
   /** código da peça (variante/SKU) — só quando há; nunca custo. */
   codigo?: string | null;
 }
@@ -35,6 +36,8 @@ export interface DadosComprovante {
   itens: LinhaComprovante[];
   produtosCentavos: number;
   maoDeObraCentavos: number;
+  /** Total cobrado − soma dos itens (0 = bate; negativo = cobrou menos). */
+  ajusteCentavos: number;
   totalCentavos: number;
   dataRotulo: string;
 }
@@ -57,7 +60,7 @@ export function montarComprovante(entrada: {
     descricao: it.descricao,
     quantidade: it.quantidade,
     totalCentavos: it.precoCentavos * it.quantidade,
-    tipo: it.tipo,
+    tipo: it.tipo ?? "produto",
     codigo: it.codigo ?? null,
   }));
   const produtosCentavos = itens
@@ -85,6 +88,7 @@ export function montarComprovante(entrada: {
     itens,
     produtosCentavos,
     maoDeObraCentavos,
+    ajusteCentavos: entrada.totalCentavos - produtosCentavos - maoDeObraCentavos,
     totalCentavos: entrada.totalCentavos,
     dataRotulo: entrada.dataRotulo,
   };

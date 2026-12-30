@@ -65,6 +65,8 @@ const itemFora = z.object({
   descricao: z.string(),
   preco: z.number().nonnegative().nullable().default(null),
   custo: z.number().nonnegative().nullable().default(null),
+  // Peça (produto) ou serviço; null = a IA não soube dizer (o usuário escolhe).
+  tipo: z.enum(["produto", "servico"]).nullable().default(null),
 });
 
 const pagamento = z
