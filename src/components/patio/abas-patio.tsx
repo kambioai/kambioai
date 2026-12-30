@@ -5,12 +5,14 @@ import Link from "next/link";
 import { Car, FileText, ListFilter, Loader2 } from "lucide-react";
 
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
+import { rotuloNumeroOS } from "@/lib/formato";
 import { classeStatus, rotuloStatus } from "@/lib/rotulos";
 import { cn } from "@/lib/utils";
 import type { StatusOS } from "@/types";
 
 export interface ItemPatio {
   id: string;
+  numero?: number | null;
   placa: string;
   modelo: string;
   status: StatusOS;
@@ -224,6 +226,11 @@ function CartaoPatio({ item }: { item: ItemPatio }) {
           <p className="truncate font-medium text-texto">
             {item.placa} · {item.modelo}
           </p>
+          {item.numero != null ? (
+            <p className="text-legenda font-medium text-texto">
+              {rotuloNumeroOS(item.numero, item.status === "orcamento")}
+            </p>
+          ) : null}
           {item.autor ? (
             <p className="text-legenda text-texto-secundario">
               Registrado por {item.autor}

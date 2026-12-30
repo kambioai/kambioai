@@ -11,6 +11,7 @@ export default async function PatioPatrao() {
 
   const paraItem = (o: (typeof ordens)[number]): ItemPatio => ({
     id: o.id,
+    numero: o.numero,
     placa: o.placa,
     modelo: o.modelo,
     status: o.status,

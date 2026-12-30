@@ -15,6 +15,7 @@ import {
   listarVariantesPorItemFuncionario,
 } from "@/lib/dados";
 import { lerConfigFiscal, lerEventoFiscalOS } from "@/lib/fiscal/dados";
+import { rotuloNumeroOS } from "@/lib/formato";
 import { lerCpfClienteOS } from "@/server/fiscal";
 import { classeStatus, rotuloStatus } from "@/lib/rotulos";
 import { cn } from "@/lib/utils";
@@ -61,10 +62,20 @@ export default async function OrdemDetalheFuncionario({
               <h1 className="font-grotesk text-titulo font-bold text-principal">
                 {os.placa === "—" ? "Venda de balcão" : os.placa}
               </h1>
+              {os.numero != null ? (
+                <p className="text-legenda font-medium text-texto">
+                  {rotuloNumeroOS(os.numero, os.status === "orcamento")}
+                </p>
+              ) : null}
               <p className="text-corpo text-texto-secundario">
                 {os.modelo || "Sem veículo"}
                 {os.km != null ? ` · ${os.km.toLocaleString("pt-BR")} km` : ""}
               </p>
+              {os.entregueEmRotulo ? (
+                <p className="text-legenda text-texto-secundario">
+                  Entregue em {os.entregueEmRotulo}
+                </p>
+              ) : null}
               {os.autor ? (
                 <p className="text-legenda text-texto-secundario">
                   Registrado por {os.autor}
