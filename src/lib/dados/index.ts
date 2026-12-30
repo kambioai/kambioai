@@ -298,13 +298,15 @@ export async function listarVeiculos(): Promise<VeiculoMock[]> {
 
 // Seleção padrão de uma OS com veículo e itens (para montar OrdemMock).
 const SELECT_OS =
-  "id, status, total, custo_total, taxa, forma_pagamento, criado_em, autor_id, autor_nome, " +
+  "id, numero, status, total, custo_total, taxa, forma_pagamento, criado_em, entregue_em, autor_id, autor_nome, " +
   "veiculos(placa, modelo, km), os_itens(descricao, quantidade, preco, " +
   "catalogo_itens(tipo), " +
   "catalogo_variantes(marca, modelo, ano_de, ano_ate, motor_versao, codigo))";
 
 interface LinhaOS {
   id: string;
+  numero: number;
+  entregue_em: string | null;
   status: StatusOS;
   total: number;
   custo_total: number;
@@ -361,6 +363,8 @@ function paraOrdem(o: LinhaOS, autores: Map<string, string>): OrdemMock {
   }));
   return {
     id: o.id,
+    numero: o.numero,
+    entregueEmRotulo: o.entregue_em ? dataRotulo(o.entregue_em) : null,
     placa: o.veiculos?.placa ?? "—",
     modelo: o.veiculos?.modelo ?? "",
     km: o.veiculos?.km ?? null,
@@ -940,6 +944,10 @@ export interface EmpresaConta {
   segmento: Segmento;
   /** Texto livre do segmento quando `segmento = 'outro'` (senão null). */
   segmentoLivre: string | null;
+  telefone: string | null;
+  garantiaDias: number | null;
+  garantiaTexto: string | null;
+  orcamentoValidadeDias: number | null;
   plano: string;
   statusAssinatura: string;
   proximaCobranca: string;
@@ -978,7 +986,9 @@ export async function lerDadosConta(): Promise<DadosConta> {
   const sb = await criarClienteServidor();
   const { data: emp } = await sb
     .from("empresas")
-    .select("nome, cidade, segmento, segmento_livre, plano, status_assinatura")
+    .select(
+      "nome, cidade, segmento, segmento_livre, telefone, garantia_dias, garantia_texto, orcamento_validade_dias, plano, status_assinatura",
+    )
     .limit(1)
     .maybeSingle();
 
@@ -990,6 +1000,10 @@ export async function lerDadosConta(): Promise<DadosConta> {
     cidade: emp?.cidade ?? "",
     segmento: emp?.segmento ?? "oficina_moto",
     segmentoLivre: emp?.segmento_livre ?? null,
+    telefone: emp?.telefone ?? null,
+    garantiaDias: emp?.garantia_dias ?? null,
+    garantiaTexto: emp?.garantia_texto ?? null,
+    orcamentoValidadeDias: emp?.orcamento_validade_dias ?? null,
     plano: planoRotulo,
     statusAssinatura: emp?.status_assinatura ?? "ativa",
     proximaCobranca: "—",
@@ -1228,6 +1242,7 @@ export interface ItemOrdemFuncionario {
 
 export interface OrdemFuncionario {
   id: string;
+  numero: number | null;
   placa: string;
   modelo: string;
   status: StatusOS;
@@ -1239,6 +1254,7 @@ export interface OrdemFuncionario {
 
 interface LinhaOSFunc {
   id: string | null;
+  numero: number | null;
   status: StatusOS | null;
   veiculo_id: string | null;
   criado_em: string | null;
@@ -1296,6 +1312,7 @@ async function montarOrdensFuncionario(
     const v = o.veiculo_id ? mapaVeic.get(o.veiculo_id) : undefined;
     return {
       id: o.id ?? "",
+      numero: o.numero,
       placa: v?.placa ?? "—",
       modelo: v?.modelo ?? "",
       status: o.status ?? "orcamento",
@@ -1307,7 +1324,8 @@ async function montarOrdensFuncionario(
   });
 }
 
-const SELECT_OS_FUNC = "id, status, veiculo_id, criado_em, autor_id, autor_nome";
+const SELECT_OS_FUNC =
+  "id, numero, status, veiculo_id, criado_em, autor_id, autor_nome";
 
 /** OS do Pátio do funcionário (PLAN-3 Fase 3): todas, com teto, pro filtro. */
 export async function listarOrdensPatioFuncionario(): Promise<
@@ -1357,6 +1375,8 @@ export async function listarOrdensDoVeiculoFuncionario(
 
 export interface OrdemFuncionarioDetalhe {
   id: string;
+  numero: number | null;
+  entregueEmRotulo: string | null;
   placa: string;
   modelo: string;
   km: number | null;
@@ -1383,7 +1403,9 @@ export async function buscarOrdemFuncionario(
   const [{ data: os }, { data: userData }] = await Promise.all([
     sb
       .from("vw_ordens_funcionario")
-      .select("id, status, veiculo_id, criado_em, autor_id, autor_nome")
+      .select(
+        "id, numero, status, veiculo_id, criado_em, entregue_em, autor_id, autor_nome",
+      )
       .eq("id", id)
       .maybeSingle(),
     sb.auth.getUser(),
@@ -1451,6 +1473,8 @@ export async function buscarOrdemFuncionario(
 
   return {
     id: os.id ?? id,
+    numero: os.numero,
+    entregueEmRotulo: os.entregue_em ? dataRotulo(os.entregue_em) : null,
     placa,
     modelo,
     km,

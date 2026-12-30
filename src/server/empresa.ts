@@ -1,46 +1,25 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 
-import { segmentoLivreValido } from "@/lib/onboarding/segmento";
 import { membroAtual } from "@/lib/permissoes";
 import { criarClienteServidor } from "@/lib/supabase/server";
+import {
+  empresaSchema,
+  type EntradaAtualizarEmpresa,
+} from "@/lib/validacao/empresa";
 
 // Editar o cadastro da empresa (PLAN-5 Fase 4). Escrita sensível (CLAUDE.md §3):
 // roda no SERVIDOR, só o PATRÃO pode — checado aqui E pela RLS (empresas_update
 // usa e_patrao(id)). A alteração entra na auditoria pelo trigger (migração 0028).
 
-const empresaSchema = z
-  .object({
-    nome: z.string().trim().min(2, "Informe o nome da oficina."),
-    cidade: z.string().trim().min(2, "Informe a cidade."),
-    segmento: z.enum([
-      "oficina_moto",
-      "mecanica",
-      "funilaria",
-      "estetica",
-      "troca_oleo",
-      "borracharia",
-      "auto_center",
-      "autoeletrica",
-      "mecanica_diesel",
-      "ar_condicionado",
-      "outro",
-    ]),
-    // Só vale quando segmento = "outro": o patrão digita o próprio segmento.
-    segmentoLivre: z.string().trim().max(60).optional(),
-  })
-  .refine((d) => d.segmento !== "outro" || segmentoLivreValido(d.segmentoLivre), {
-    message: "Digite o segmento da sua oficina.",
-    path: ["segmentoLivre"],
-  });
-
-export type EntradaAtualizarEmpresa = z.infer<typeof empresaSchema>;
-
 type Resultado = { ok: true } | { ok: false; erro: string };
 
-/** Atualiza nome, cidade e segmento da empresa. Só o patrão. */
+/**
+ * Atualiza o cadastro da empresa e os dados que saem nos PDFs. Só o patrão.
+ * CNPJ e endereço moram em `fiscal_config` (um lugar só): grava apenas essas
+ * colunas, sem ligar a integração fiscal nem mexer no resto da configuração.
+ */
 export async function atualizarEmpresa(
   entrada: EntradaAtualizarEmpresa,
 ): Promise<Resultado> {
@@ -59,21 +38,46 @@ export async function atualizarEmpresa(
     return { ok: false, erro: "Só o dono pode editar a oficina." };
   }
 
-  const ehOutro = parsed.data.segmento === "outro";
+  const d = parsed.data;
+  const ehOutro = d.segmento === "outro";
   const sb = await criarClienteServidor();
   const { error } = await sb
     .from("empresas")
     .update({
-      nome: parsed.data.nome,
-      cidade: parsed.data.cidade,
-      segmento: parsed.data.segmento,
+      nome: d.nome,
+      cidade: d.cidade,
+      segmento: d.segmento,
       // Fora do "outro", limpa o texto livre pra não ficar dado órfão.
-      segmento_livre: ehOutro ? (parsed.data.segmentoLivre?.trim() ?? null) : null,
+      segmento_livre: ehOutro ? (d.segmentoLivre?.trim() ?? null) : null,
+      telefone: d.telefone,
+      garantia_dias: d.garantiaDias,
+      garantia_texto: d.garantiaTexto,
+      orcamento_validade_dias: d.orcamentoValidadeDias,
     })
     .eq("id", membro.empresaId);
 
   if (error) return { ok: false, erro: "Não consegui salvar. Tente de novo." };
 
+  const { error: erroFiscal } = await sb.from("fiscal_config").upsert(
+    {
+      empresa_id: membro.empresaId,
+      cnpj: d.cnpj,
+      endereco_cep: d.enderecoCep,
+      endereco_logradouro: d.enderecoLogradouro,
+      endereco_numero: d.enderecoNumero,
+      endereco_bairro: d.enderecoBairro,
+      endereco_uf: d.enderecoUf,
+    },
+    { onConflict: "empresa_id" },
+  );
+  if (erroFiscal) {
+    return {
+      ok: false,
+      erro: "Não consegui salvar o CNPJ e o endereço. Tente de novo.",
+    };
+  }
+
   revalidatePath("/patrao/conta");
+  revalidatePath("/patrao/conta/nota-fiscal");
   return { ok: true };
 }

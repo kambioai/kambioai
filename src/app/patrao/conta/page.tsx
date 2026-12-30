@@ -99,6 +99,16 @@ export default async function Conta() {
           cidade: empresa.cidade,
           segmento: empresa.segmento,
           segmentoLivre: empresa.segmentoLivre,
+          telefone: empresa.telefone,
+          cnpj: fiscal.cnpj,
+          enderecoCep: fiscal.enderecoCep,
+          enderecoLogradouro: fiscal.enderecoLogradouro,
+          enderecoNumero: fiscal.enderecoNumero,
+          enderecoBairro: fiscal.enderecoBairro,
+          enderecoUf: fiscal.enderecoUf,
+          garantiaDias: empresa.garantiaDias,
+          garantiaTexto: empresa.garantiaTexto,
+          orcamentoValidadeDias: empresa.orcamentoValidadeDias,
         }}
         editavel={ehPatrao}
       />

@@ -143,7 +143,7 @@ franquia, prisma, combustível, tempo de mão de obra.
 - **Aprovação visual do dono** com um PDF de cada tipo antes do merge.
 
 ## Fase 4 — Relato do cliente e observações
-- **Migração 0054:** `ordens_servico.relato` e `ordens_servico.observacoes`.
+- **Migração 0055:** `ordens_servico.relato` e `ordens_servico.observacoes`.
 - Dois campos **opcionais** no detalhe da OS, para os três perfis, com as mesmas
   regras de edição já existentes (funcionário só nos próprios, dia fechado
   bloqueado).
@@ -197,7 +197,7 @@ Nada da Fase 7 começa sem isto respondido:
 Parte A e a Fase 6 continuam valendo.
 
 ## Fase 6 — Preparar para duas notas (já melhora a NFC-e)
-- **Migração 0055**, em `fiscal_eventos`:
+- **Migração 0056**, em `fiscal_eventos`:
   - `modelo` (`nfce` | `nfse`, nulo na integração aberta). Eventos antigos da
     Bling: `nfce`, exceto se algum for da época da NF-e (conferir antes);
   - `id_externo`, o id da nota na Bling;
@@ -269,8 +269,9 @@ parceira) e é o que mais pode atrasar.
 ## Migrações previstas
 - **0052** — `os_itens.tipo` + RPCs e view (Fase 1)
 - **0053** — número, entrega e dados da oficina (Fase 2)
-- **0054** — relato e observações (Fase 4)
-- **0055** — duas notas por OS (Fase 6)
+- **0054** — segurança: plano, assinatura e isenção só pelo servidor (fora do plano)
+- **0055** — relato e observações (Fase 4)
+- **0056** — duas notas por OS (Fase 6)
 - Endereço do cliente — só se a Fase 5 exigir
 
 ## Riscos
@@ -300,7 +301,11 @@ Decisões 1 a 7 confirmadas com o dono.
 
 **Fase 1: concluída** (branch `f11-01-valor-e-tipo`). Migração **0052** aplicada pelo dono
 em 2026-12-30, `tests/documento-os-integracao.test.ts` passando e tela testada e aprovada
-pelo dono. **Próxima: Fase 2** (número da OS, datas e dados da oficina, migração 0053).
+pelo dono.
+
+**Fase 2: concluída** (branch `f11-02-numero-datas-oficina`). Migração **0053** aplicada pelo
+dono em 2026-12-30, `tests/numero-os.test.ts` passando e aprovada pelo dono. Junto foi a
+**0054** (segurança), também aplicada. **Próxima: Fase 3** (o novo PDF, sem migração).
 
 Além do previsto, a 0052 corrige o trigger `forcar_preco_catalogo`: ele ignorava a
 peça por carro/ano, tratava o gerente como funcionário e regravava o preço antigo em

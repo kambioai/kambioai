@@ -479,6 +479,10 @@ export type Database = {
       }
       empresas: {
         Row: {
+          garantia_dias: number | null
+          garantia_texto: string | null
+          orcamento_validade_dias: number | null
+          telefone: string | null
           atualizado_em: string
           cancelada_em: string | null
           cidade: string | null
@@ -498,6 +502,10 @@ export type Database = {
           stripe_subscription_id: string | null
         }
         Insert: {
+          garantia_dias?: number | null
+          garantia_texto?: string | null
+          orcamento_validade_dias?: number | null
+          telefone?: string | null
           atualizado_em?: string
           cancelada_em?: string | null
           cidade?: string | null
@@ -517,6 +525,10 @@ export type Database = {
           stripe_subscription_id?: string | null
         }
         Update: {
+          garantia_dias?: number | null
+          garantia_texto?: string | null
+          orcamento_validade_dias?: number | null
+          telefone?: string | null
           atualizado_em?: string
           cancelada_em?: string | null
           cidade?: string | null
@@ -937,6 +949,8 @@ export type Database = {
       }
       ordens_servico: {
         Row: {
+          entregue_em: string | null
+          numero: number
           atualizado_em: string
           autor_id: string | null
           autor_nome: string | null
@@ -955,6 +969,8 @@ export type Database = {
           veiculo_id: string | null
         }
         Insert: {
+          entregue_em?: string | null
+          numero?: number
           atualizado_em?: string
           autor_id?: string | null
           autor_nome?: string | null
@@ -975,6 +991,8 @@ export type Database = {
           veiculo_id?: string | null
         }
         Update: {
+          entregue_em?: string | null
+          numero?: number
           atualizado_em?: string
           autor_id?: string | null
           autor_nome?: string | null
@@ -1391,6 +1409,8 @@ export type Database = {
       }
       vw_ordens_funcionario: {
         Row: {
+          entregue_em: string | null
+          numero: number | null
           atualizado_em: string | null
           autor_id: string | null
           autor_nome: string | null

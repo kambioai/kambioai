@@ -37,7 +37,7 @@ function ehUrlHttp(valor: string): boolean {
 }
 
 /** Texto opcional: vazio vira `null` (casa com as colunas nullable do banco). */
-const textoOpcional = z
+export const textoOpcional = z
   .string()
   .trim()
   .max(200)
@@ -55,7 +55,7 @@ const urlOpcional = z
   });
 
 /** CNPJ opcional: guarda só os 14 dígitos; se vier, precisa ter 14. */
-const cnpjOpcional = z
+export const cnpjOpcional = z
   .string()
   .trim()
   .optional()
@@ -65,6 +65,17 @@ const cnpjOpcional = z
   })
   .refine((v) => v === null || v.length === 14, {
     message: "CNPJ precisa ter 14 dígitos.",
+  });
+
+/** UF opcional em maiúsculas; vazio vira `null`. */
+export const ufOpcional = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .optional()
+  .transform((v) => (v && v.length > 0 ? v : null))
+  .refine((v) => v === null || v.length === 2, {
+    message: "UF precisa ter 2 letras (ex.: SP).",
   });
 
 // ===== Config fiscal (form + Server Action) =====
@@ -85,15 +96,7 @@ export const configFiscalSchema = z
     enderecoNumero: textoOpcional,
     enderecoBairro: textoOpcional,
     enderecoMunicipio: textoOpcional,
-    enderecoUf: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .optional()
-      .transform((v) => (v && v.length > 0 ? v : null))
-      .refine((v) => v === null || v.length === 2, {
-        message: "UF precisa ter 2 letras (ex.: SP).",
-      }),
+    enderecoUf: ufOpcional,
   })
   // Push sem URL não funciona: exige a URL quando o envio automático está ligado.
   .superRefine((val, ctx) => {

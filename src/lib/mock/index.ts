@@ -157,6 +157,10 @@ export interface ItemOrdemMock {
 
 export interface OrdemMock {
   id: string;
+  /** Número da OS dentro da oficina (PLAN-11 Fase 2). */
+  numero?: number;
+  /** Data da entrega (null = não entregue, ou entregue antes da 0053). */
+  entregueEmRotulo?: string | null;
   placa: string;
   modelo: string;
   status: StatusOS;
