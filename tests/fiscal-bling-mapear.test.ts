@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   centavosParaReais,
+  dataHoraOperacaoBling,
   dataOperacaoBling,
   mapearNfceBling,
   mapearNfeBling,
   soDigitos,
   tipoPessoaPorDoc,
+  tiposPagamentoBling,
 } from "@/lib/fiscal/bling/mapear";
 import type { PayloadFiscal } from "@/lib/fiscal/payload";
 
@@ -145,6 +147,7 @@ describe("mapearNfceBling (NFC-e, modelo 65 — nota de balcão)", () => {
       nome: "João",
       tipoPessoa: "F",
       numeroDocumento: "12345678900",
+      contribuinte: 9,
     });
   });
 
@@ -167,5 +170,29 @@ describe("mapearNfceBling (NFC-e, modelo 65 — nota de balcão)", () => {
     expect(json).not.toContain("custo");
     expect(json).not.toContain("lucro");
     expect(json).not.toContain("taxa");
+  });
+
+  it("manda unidade, tipo e data com hora de São Paulo", () => {
+    const nfce = mapearNfceBling(pacote());
+    expect(nfce.itens[0]).toMatchObject({ unidade: "UN", tipo: "P" });
+    expect(nfce.dataOperacao).toBe("2026-12-22 09:00:00");
+    expect(dataHoraOperacaoBling("2026-12-22T02:00:00.000Z")).toBe(
+      "2026-12-21 23:00:00",
+    );
+  });
+
+  it("pagamento soma só as PEÇAS (a mão de obra não está nesta nota)", () => {
+    expect(mapearNfceBling(pacote()).parcelas).toEqual([
+      { data: "2026-12-22", valor: 160 },
+    ]);
+    expect(mapearNfceBling(pacote(), 77).parcelas[0]?.formaPagamento).toEqual({
+      id: 77,
+    });
+  });
+
+  it("forma de pagamento da OS → códigos da Bling", () => {
+    expect(tiposPagamentoBling("pix")).toEqual([17, 20]);
+    expect(tiposPagamentoBling("credito")).toEqual([3]);
+    expect(tiposPagamentoBling("indefinido")).toEqual([]);
   });
 });
