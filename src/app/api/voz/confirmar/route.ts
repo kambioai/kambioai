@@ -86,6 +86,7 @@ export async function POST(req: Request) {
     quantidade: r.quantidade,
     preco: r.precoCentavos,
     custo: r.custoCentavos,
+    tipo: r.tipo, // peça/serviço (o banco usa o do catálogo quando há item)
   }));
 
   // Os args de função no Postgres aceitam NULL, mas os tipos gerados os marcam

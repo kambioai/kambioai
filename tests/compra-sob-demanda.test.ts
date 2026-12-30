@@ -53,6 +53,7 @@ describe("compra sob demanda: custo pago na peça", () => {
           custoAvulsoReais: 100, // paguei R$100 na peça (catálogo era 80)
           precoAvulsoReais: null,
           varianteId: null,
+          tipo: null,
         },
       ]),
     );
@@ -73,6 +74,7 @@ describe("compra sob demanda: custo pago na peça", () => {
           custoAvulsoReais: 80,
           precoAvulsoReais: 150,
           varianteId: null,
+          tipo: null,
         },
       ]),
     );
@@ -92,6 +94,7 @@ describe("compra sob demanda: custo pago na peça", () => {
           custoAvulsoReais: 100,
           precoAvulsoReais: null,
           varianteId: null,
+          tipo: null,
         },
       ]),
     );
@@ -115,6 +118,7 @@ describe("compra sob demanda: custo pago na peça", () => {
           custoAvulsoReais: 80,
           precoAvulsoReais: 150, // ignorado para o funcionário (§5 invariante 5)
           varianteId: null,
+          tipo: null,
         },
       ]),
     );

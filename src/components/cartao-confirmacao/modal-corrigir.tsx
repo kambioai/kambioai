@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Search, Trash2, X } from "lucide-react";
 
+import { EscolhaTipo } from "@/components/cartao-confirmacao/escolha-tipo";
 import { Button } from "@/components/ui/button";
 import { ValorReais } from "@/components/valor-reais/valor-reais";
 import type { VarianteFuncionario } from "@/lib/dados";
@@ -26,6 +27,8 @@ interface ItemEdit {
   custoAvulsoReais: number | null;
   precoAvulsoReais: number | null;
   varianteId: string | null;
+  /** Peça ou serviço do avulso; null = a definir. */
+  tipo: TipoItem | null;
   rotulo: string;
 }
 
@@ -90,6 +93,7 @@ export function ModalCorrigir({
       custoAvulsoReais: it.custoAvulsoReais,
       precoAvulsoReais: it.precoAvulsoReais,
       varianteId: it.varianteId,
+      tipo: it.tipo,
       rotulo: rotulos[i] || it.descricao || "Item",
     })),
   );
@@ -133,13 +137,20 @@ export function ModalCorrigir({
     setItens((prev) => prev.filter((_, idx) => idx !== i));
   }
 
-  // PLAN-4 Fase 3: custo pago na peça (compra sob demanda). Avulso = peça; item
-  // do catálogo só se for produto; serviço não tem custo. O funcionário também
+  // PLAN-4 Fase 3: custo pago na peça (compra sob demanda). Item do
+  // catálogo só se for produto; avulso, a menos que seja serviço (se já veio com
+  // custo, o campo continua à vista pra dar pra corrigir). O funcionário também
   // informa (CLAUDE.md §11) — nunca vê lucro, só digita o que pagou.
-  function ehPeca(itemId: string | null): boolean {
-    if (!itemId) return true; // avulso = peça comprada
-    const cat = catalogo?.find((c) => c.id === itemId);
+  function ehPeca(it: ItemEdit): boolean {
+    if (!it.itemId) return it.tipo !== "servico" || it.custoAvulsoReais != null;
+    const cat = catalogo?.find((c) => c.id === it.itemId);
     return cat ? cat.tipo === "produto" : true;
+  }
+
+  function setTipo(i: number, tipo: TipoItem) {
+    setItens((prev) =>
+      prev.map((it, idx) => (idx === i ? { ...it, tipo } : it)),
+    );
   }
 
   function setCusto(i: number, reais: number | null) {
@@ -162,6 +173,7 @@ export function ModalCorrigir({
         custoAvulsoReais: null,
         precoAvulsoReais: null,
         varianteId: null,
+        tipo: cat.tipo,
         rotulo: cat.nome,
       },
     ]);
@@ -198,6 +210,7 @@ export function ModalCorrigir({
         precoAvulsoReais: it.precoAvulsoReais,
         // Mantém a variante escolhida (SKU — Fase 2b). Null = servidor re-resolve.
         varianteId: it.varianteId,
+        tipo: it.tipo,
       })),
     };
   }, [intent, placa, modelo, marca, ano, km, cliente, forma, parcelas, itens]);
@@ -410,8 +423,16 @@ export function ModalCorrigir({
                         </button>
                       </div>
 
+                      {it.itemId === null ? (
+                        <EscolhaTipo
+                          valor={it.tipo}
+                          descricao={it.rotulo}
+                          onEscolher={(tipo) => setTipo(i, tipo)}
+                        />
+                      ) : null}
+
                       {/* Custo pago na peça (compra sob demanda — Fase 3) */}
-                      {ehPeca(it.itemId) ? (
+                      {ehPeca(it) ? (
                         <label className="flex items-center gap-2 rounded-lg bg-fundo px-2 py-1.5">
                           <span className="shrink-0 text-legenda text-texto-secundario">
                             Paguei na peça R$

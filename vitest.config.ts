@@ -10,6 +10,9 @@ export default defineConfig({
     include: ["tests/**/*.test.ts", "src/**/*.test.ts"],
     setupFiles: ["./tests/setup.ts"],
     testTimeout: 30_000,
+    // A limpeza (afterAll) apaga empresas/usuários no banco real: se estourar o
+    // tempo, sobra lixo de teste em produção.
+    hookTimeout: 30_000,
   },
   resolve: {
     alias: {

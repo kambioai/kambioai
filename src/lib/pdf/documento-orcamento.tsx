@@ -207,6 +207,14 @@ function Documento({
               </Text>
             </View>
           ) : null}
+          {dados.ajusteCentavos !== 0 ? (
+            <View style={styles.totalLinha}>
+              <Text style={styles.totalRot}>Ajuste</Text>
+              <Text style={styles.totalVal}>
+                {formatarReais(dados.ajusteCentavos)}
+              </Text>
+            </View>
+          ) : null}
           <View style={styles.totalLinha}>
             <Text style={styles.totalFinalRot}>Total</Text>
             <Text style={styles.totalFinalVal}>

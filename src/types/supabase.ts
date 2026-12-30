@@ -1029,6 +1029,7 @@ export type Database = {
           os_id: string
           preco: number
           quantidade: number
+          tipo: Database["public"]["Enums"]["tipo_item"] | null
           variante_id: string | null
         }
         Insert: {
@@ -1041,6 +1042,7 @@ export type Database = {
           os_id: string
           preco?: number
           quantidade?: number
+          tipo?: Database["public"]["Enums"]["tipo_item"] | null
           variante_id?: string | null
         }
         Update: {
@@ -1053,6 +1055,7 @@ export type Database = {
           os_id?: string
           preco?: number
           quantidade?: number
+          tipo?: Database["public"]["Enums"]["tipo_item"] | null
           variante_id?: string | null
         }
         Relationships: [
@@ -1465,6 +1468,7 @@ export type Database = {
           os_id: string | null
           preco: number | null
           quantidade: number | null
+          tipo: Database["public"]["Enums"]["tipo_item"] | null
           variante_id: string | null
         }
         Insert: {
@@ -1476,6 +1480,7 @@ export type Database = {
           os_id?: string | null
           preco?: number | null
           quantidade?: number | null
+          tipo?: Database["public"]["Enums"]["tipo_item"] | null
           variante_id?: string | null
         }
         Update: {
@@ -1487,6 +1492,7 @@ export type Database = {
           os_id?: string | null
           preco?: number | null
           quantidade?: number | null
+          tipo?: Database["public"]["Enums"]["tipo_item"] | null
           variante_id?: string | null
         }
         Relationships: [

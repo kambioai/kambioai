@@ -1132,6 +1132,7 @@ interface LinhaIntent {
     quantidade: number;
     preco: number;
     custo: number;
+    tipo: TipoItem | null;
   }[];
 }
 
@@ -1144,7 +1145,7 @@ export async function buscarIntentOrdem(
     .select(
       "id, status, forma_pagamento, parcelas, total, transcricao, " +
         "veiculos(placa, modelo, marca, ano, km, clientes(nome)), " +
-        "os_itens(item_id, variante_id, descricao, quantidade, preco, custo)",
+        "os_itens(item_id, variante_id, descricao, quantidade, preco, custo, tipo)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -1161,6 +1162,7 @@ export async function buscarIntentOrdem(
     precoAvulsoReais: it.item_id ? null : it.preco / 100,
     // Preserva a variante que a OS já usa (PLAN-4 Fase 2b).
     varianteId: it.variante_id,
+    tipo: it.tipo,
   }));
 
   return {
@@ -1496,7 +1498,7 @@ export async function buscarIntentOrdemFuncionario(
 
   const { data: itensData } = await sb
     .from("vw_os_itens_funcionario")
-    .select("item_id, variante_id, descricao, quantidade")
+    .select("item_id, variante_id, descricao, quantidade, tipo")
     .eq("os_id", id);
   const itens = (itensData ?? []).map((it) => ({
     itemId: it.item_id,
@@ -1505,6 +1507,7 @@ export async function buscarIntentOrdemFuncionario(
     custoAvulsoReais: null,
     precoAvulsoReais: null,
     varianteId: it.variante_id,
+    tipo: it.tipo,
   }));
 
   return {

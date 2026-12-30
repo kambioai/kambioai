@@ -32,6 +32,9 @@ export interface ItemIntent {
   /** Variante (peça por carro/ano) escolhida — PLAN-4 Fase 2. A IA NÃO devolve
    * isto; o servidor resolve pelo veículo, ou o usuário escolhe no cartão. */
   varianteId: string | null;
+  /** Peça ou serviço do item AVULSO (PLAN-11). Null = a definir. Item do
+   * catálogo ignora isto: o tipo é sempre o do catálogo. */
+  tipo: TipoItem | null;
 }
 
 export const intentSchema = z.object({
@@ -50,6 +53,8 @@ export const intentSchema = z.object({
       precoAvulsoReais: z.number().nonnegative().nullable(),
       // Variante escolhida (SKU). Opcional: a IA nunca manda; o servidor resolve.
       varianteId: z.string().uuid().nullable().default(null),
+      // Só vale pra avulso (o do catálogo usa o tipo do catálogo).
+      tipo: z.enum(["produto", "servico"]).nullable().default(null),
     }),
   ),
   forma: z.enum(["pix", "dinheiro", "debito", "credito"]).nullable(),
@@ -224,6 +229,7 @@ export function intentDaResposta(r: RespostaIa): IntentOS {
     custoAvulsoReais: i.custo_avulso,
     precoAvulsoReais: null,
     varianteId: null, // a IA não escolhe variante; o servidor resolve
+    tipo: null, // vem do catálogo
   }));
   const itensFora: ItemIntent[] = r.itens_fora_do_catalogo.map((i) => ({
     itemId: null,
@@ -232,6 +238,7 @@ export function intentDaResposta(r: RespostaIa): IntentOS {
     custoAvulsoReais: i.custo,
     precoAvulsoReais: i.preco,
     varianteId: null,
+    tipo: i.tipo,
   }));
   return {
     placa: r.veiculo?.placa ?? null,
@@ -281,6 +288,8 @@ export interface OpcaoVariante {
 
 export interface ItemResolvido {
   itemId: string | null;
+  /** Peça ou serviço; null = avulso ainda sem definição. */
+  tipo: TipoItem | null;
   descricao: string;
   quantidade: number;
   precoCentavos: number;
@@ -400,6 +409,8 @@ export interface CartaoVoz {
     precoCentavos: number;
     /** true = não casou com o catálogo (M4.7: botão "Cadastrar item"). */
     foraDoCatalogo: boolean;
+    /** Peça ou serviço; null = avulso a definir (o usuário escolhe no cartão). */
+    tipo: TipoItem | null;
     // SKU (PLAN-4 Fase 2) — a resolução é do servidor, a IA não participa:
     codigo: string | null;
     aplicacaoRotulo: string | null;
@@ -482,6 +493,7 @@ export function processar(
 
         return {
           itemId: cat.id,
+          tipo: cat.tipo,
           descricao: cat.nome,
           quantidade: it.quantidade,
           precoCentavos,
@@ -498,6 +510,7 @@ export function processar(
     avisos.push(`"${it.descricao || "item"}" não está no catálogo.`);
     return {
       itemId: null,
+      tipo: it.tipo,
       descricao: it.descricao || "Item avulso",
       quantidade: it.quantidade,
       // funcionário não define preço; patrão pode informar um preço avulso
@@ -581,6 +594,7 @@ export function processar(
         quantidade: r.quantidade,
         precoCentavos: r.precoCentavos,
         foraDoCatalogo: r.itemId === null,
+        tipo: r.tipo,
         codigo: r.codigo,
         aplicacaoRotulo: r.aplicacaoRotulo,
         opcoes: r.opcoes,

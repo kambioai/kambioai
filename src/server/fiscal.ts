@@ -138,7 +138,7 @@ export async function enviarParaNotaFiscal(
   if (typeof osId !== "string" || osId.length === 0) {
     return { ok: false, erro: "OS inválida." };
   }
-  return despacharEmissao(osId, membro.papel);
+  return despacharEmissao(osId);
 }
 
 /** Botão "Enviar teste" na config — POST assinado sem gravar evento. Só gestor. */
