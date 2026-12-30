@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 
-import { montarComprovante, type ItemPdf } from "@/lib/pdf/comprovante";
+import { montarComprovante } from "@/lib/pdf/comprovante";
 import { gerarPdfBuffer } from "@/lib/pdf/documento-orcamento";
 import { placaMaiuscula } from "@/lib/placa";
-import { rotuloPagamento } from "@/lib/rotulos";
-import { criarClienteServidor } from "@/lib/supabase/server";
 import type { OSDocumento } from "@/lib/os/documento";
 import { lerOSParaDocumento } from "@/server/documento-os";
+import { lerOficinaDocumento } from "@/server/oficina-documento";
 import { carregarContexto, intentSchema, processar } from "@/server/voz-core";
 
 // POST /api/pdf — gera o PDF do orçamento/OS. Dois caminhos:
@@ -60,6 +59,9 @@ export async function POST(req: Request) {
     const intent = parsed.data;
     const { resolvidos, totais } = processar(ctx, intent);
     doc = {
+      numero: null,
+      criadoEm: null,
+      entregueEm: null,
       status: intent.status,
       forma: intent.forma,
       parcelas: intent.parcelas,
@@ -69,75 +71,33 @@ export async function POST(req: Request) {
       ano: intent.ano,
       km: intent.km,
       cliente: intent.clienteNome
-        ? { nome: intent.clienteNome, documento: null }
+        ? { nome: intent.clienteNome, documento: null, telefone: null }
         : null,
-      itens: resolvidos,
+      // Lista explícita: `resolvidos` tem custo e ele não pode seguir.
+      itens: resolvidos.map((it) => ({
+        descricao: it.descricao,
+        quantidade: it.quantidade,
+        precoCentavos: it.precoCentavos,
+        tipo: it.tipo,
+        codigo: it.codigo ?? null,
+      })),
       totalCentavos: totais.totalCentavos,
     };
   }
 
-  // Lista explícita de campos: `resolvidos` tem custo e ele não pode seguir.
-  const itens: ItemPdf[] = doc.itens.map((it) => ({
-    descricao: it.descricao,
-    quantidade: it.quantidade,
-    precoCentavos: it.precoCentavos,
-    tipo: it.tipo,
-    codigo: it.codigo,
-  }));
-
-  const sb = await criarClienteServidor();
-  const { data: emp } = await sb
-    .from("empresas")
-    .select("nome, logo_path")
-    .limit(1)
-    .maybeSingle();
-
-  const dataRotulo = new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).format(new Date());
-
-  // Tipo do documento: orçamento (sem pagamento), OS (paga) ou RECIBO de entrega
-  // (só quando pedido e a OS está entregue). O recibo tem o mesmo conteúdo (só
-  // venda), com carimbo "RECIBO DE ENTREGA".
-  const querRecibo = corpo?.recibo === true;
-  const tipo =
-    querRecibo && doc.status === "entregue"
-      ? "recibo"
-      : doc.status === "orcamento"
-        ? "orcamento"
-        : "os";
-
-  const pagamento = doc.forma
-    ? `${rotuloPagamento[doc.forma]}${doc.parcelas > 1 ? ` ${doc.parcelas}×` : ""}`
-    : "Pendente";
-
+  const { oficina, logoPath } = await lerOficinaDocumento(ctx.empresaId);
   const dados = montarComprovante({
-    oficina: emp?.nome ?? "Oficina",
-    placa: doc.placa ? placaMaiuscula(doc.placa) : null,
-    marca: doc.marca,
-    modelo: doc.modelo,
-    ano: doc.ano,
-    km: doc.km,
-    cliente: doc.cliente?.nome ?? null,
-    pagamento,
-    tipo,
-    itens,
-    totalCentavos: doc.totalCentavos,
-    dataRotulo,
+    oficina,
+    os: { ...doc, placa: doc.placa ? placaMaiuscula(doc.placa) : null },
+    recibo: corpo?.recibo === true,
+    hoje: new Date(),
   });
+  const pdf = await gerarPdfBuffer(dados, await carregarLogo(logoPath));
 
-  const logo = await carregarLogo(emp?.logo_path ?? null);
-  const pdf = await gerarPdfBuffer(dados, logo);
-
-  const nomeArquivo =
-    tipo === "recibo" ? "recibo" : tipo === "orcamento" ? "orcamento" : "os";
   return new NextResponse(new Uint8Array(pdf), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="${nomeArquivo}.pdf"`,
+      "Content-Disposition": `inline; filename="${dados.nomeArquivo}"`,
     },
   });
 }

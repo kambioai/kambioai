@@ -10,6 +10,9 @@ import type { FormaPagamento, StatusOS, TipoItem } from "@/types";
 /** A linha como vem do banco (só colunas de venda). */
 export interface LinhaOSDocumento {
   id: string;
+  numero: number;
+  criado_em: string;
+  entregue_em: string | null;
   status: StatusOS;
   forma_pagamento: FormaPagamento | null;
   parcelas: number | null;
@@ -20,7 +23,11 @@ export interface LinhaOSDocumento {
     modelo: string | null;
     ano: number | null;
     km: number | null;
-    clientes: { nome: string; cpf: string | null } | null;
+    clientes: {
+      nome: string;
+      cpf: string | null;
+      telefone: string | null;
+    } | null;
   } | null;
   os_itens: {
     descricao: string;
@@ -43,6 +50,11 @@ export interface ItemDocumento {
 
 export interface OSDocumento {
   id: string;
+  /** null = OS da voz ainda sem salvar. */
+  numero: number | null;
+  criadoEm: string | null;
+  /** null = não entregue, ou entregue antes da migração 0053. */
+  entregueEm: string | null;
   status: StatusOS;
   forma: FormaPagamento | null;
   parcelas: number;
@@ -51,7 +63,11 @@ export interface OSDocumento {
   modelo: string | null;
   ano: number | null;
   km: number | null;
-  cliente: { nome: string; documento: string | null } | null;
+  cliente: {
+    nome: string;
+    documento: string | null;
+    telefone: string | null;
+  } | null;
   itens: ItemDocumento[];
   /** Total COBRADO (o salvo na OS) — pode diferir da soma dos itens. */
   totalCentavos: number;
@@ -61,6 +77,9 @@ export function montarOSDocumento(linha: LinhaOSDocumento): OSDocumento {
   const v = linha.veiculos;
   return {
     id: linha.id,
+    numero: linha.numero,
+    criadoEm: linha.criado_em,
+    entregueEm: linha.entregue_em,
     status: linha.status,
     forma: linha.forma_pagamento,
     parcelas: linha.parcelas ?? 1,
@@ -70,7 +89,11 @@ export function montarOSDocumento(linha: LinhaOSDocumento): OSDocumento {
     ano: v?.ano ?? null,
     km: v?.km ?? null,
     cliente: v?.clientes
-      ? { nome: v.clientes.nome, documento: v.clientes.cpf }
+      ? {
+          nome: v.clientes.nome,
+          documento: v.clientes.cpf,
+          telefone: v.clientes.telefone,
+        }
       : null,
     itens: linha.os_itens.map((it) => ({
       descricao: it.descricao,
