@@ -306,7 +306,11 @@ pelo dono.
 
 **Fase 2: concluída** (branch `f11-02-numero-datas-oficina`). Migração **0053** aplicada pelo
 dono em 2026-12-30, `tests/numero-os.test.ts` passando e aprovada pelo dono. Junto foi a
-**0054** (segurança), também aplicada. **Próxima: Fase 3** (o novo PDF, sem migração).
+**0054** (segurança), também aplicada.
+
+**Fase 3: concluída** (branch `f11-03-pdf-novo`), sem migração e aprovada pelo dono. OS já
+entregue sai com "Retirei o veículo" no lugar de "Autorizo o serviço". **Próxima: Fase 4**
+(relato e observações, migração **0056**).
 
 Além do previsto, a 0052 corrige o trigger `forcar_preco_catalogo`: ele ignorava a
 peça por carro/ano, tratava o gerente como funcionário e regravava o preço antigo em

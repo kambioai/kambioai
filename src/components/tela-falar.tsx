@@ -29,6 +29,7 @@ import { BotaoLogo } from "@/components/botao-logo/botao-logo";
 import { Button } from "@/components/ui/button";
 import { Esqueleto } from "@/components/ui/esqueleto";
 import type { VarianteFuncionario } from "@/lib/dados";
+import { baixarPdf } from "@/lib/pdf/baixar";
 import type { IntentOS } from "@/server/voz-core";
 import type { TipoItem } from "@/types";
 
@@ -450,33 +451,10 @@ export function TelaFalar({
     if (!cartao) return;
     setGerandoPdf(true);
     setErro(null);
-    try {
-      const res = await fetch("/api/pdf", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ intent: cartao.intent }),
-      });
-      if (!res.ok) {
-        setErro("Não consegui gerar o PDF. Tente de novo.");
-        setGerandoPdf(false);
-        return;
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const nome =
-        cartao.pagamentoRotulo === "Orçamento" ? "orcamento.pdf" : "os.pdf";
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = nome;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      setGerandoPdf(false);
-    } catch {
-      setErro("Falha ao gerar o PDF.");
-      setGerandoPdf(false);
+    if (!(await baixarPdf({ intent: cartao.intent }))) {
+      setErro("Não consegui gerar o PDF. Tente de novo.");
     }
+    setGerandoPdf(false);
   }
 
   async function confirmarLembrete() {

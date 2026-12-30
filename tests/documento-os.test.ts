@@ -6,10 +6,15 @@ import { montarOSDocumento, type LinhaOSDocumento } from "@/lib/os/documento";
 import { montarComprovante } from "@/lib/pdf/comprovante";
 import { intentDaResposta, processar, type Contexto } from "@/server/voz-core";
 
+import { hoje, oficinaVazia } from "./apoio-pdf";
+
 // PLAN-11 Fase 1 — PDF e nota usam o que foi SALVO na venda, nunca o catálogo.
 
 const linha: LinhaOSDocumento = {
   id: "os-1",
+  numero: 42,
+  criado_em: "2026-12-10T13:00:00Z",
+  entregue_em: null,
   status: "entregue",
   forma_pagamento: "credito",
   parcelas: 2,
@@ -20,7 +25,7 @@ const linha: LinhaOSDocumento = {
     modelo: "CG 160",
     ano: 2015,
     km: 45000,
-    clientes: { nome: "João", cpf: "12345678900" },
+    clientes: { nome: "João", cpf: "12345678900", telefone: "17999998888" },
   },
   os_itens: [
     { descricao: "Pastilha", quantidade: 1, preco: 15000, tipo: "produto", catalogo_variantes: { codigo: "ONX-12" } },
@@ -30,21 +35,7 @@ const linha: LinhaOSDocumento = {
 };
 
 function comprovante(l: LinhaOSDocumento) {
-  const d = montarOSDocumento(l);
-  return montarComprovante({
-    oficina: "X",
-    placa: d.placa,
-    marca: d.marca,
-    modelo: d.modelo,
-    ano: d.ano,
-    km: d.km,
-    cliente: d.cliente?.nome ?? null,
-    pagamento: "Pix",
-    tipo: "os",
-    itens: d.itens,
-    totalCentavos: d.totalCentavos,
-    dataRotulo: "30/12/2026",
-  });
+  return montarComprovante({ oficina: oficinaVazia, os: montarOSDocumento(l), recibo: false, hoje });
 }
 
 describe("OS como documento", () => {
@@ -54,7 +45,8 @@ describe("OS como documento", () => {
     expect(d.itens.map((i) => i.tipo)).toEqual(["produto", "servico", null]);
     expect(d.itens[0]?.codigo).toBe("ONX-12");
     expect(d.totalCentavos).toBe(35000);
-    expect(d.cliente).toEqual({ nome: "João", documento: "12345678900" });
+    expect(d.cliente).toEqual({ nome: "João", documento: "12345678900", telefone: "17999998888" });
+    expect(d).toMatchObject({ numero: 42, criadoEm: "2026-12-10T13:00:00Z", entregueEm: null });
   });
 
   it("mostra o total cobrado e a diferença como ajuste", () => {
@@ -62,8 +54,8 @@ describe("OS como documento", () => {
     expect(c.totalCentavos).toBe(35000);
     expect(c.ajusteCentavos).toBe(-3000);
     // Avulso a definir conta junto das peças.
-    expect(c.produtosCentavos).toBe(18000);
-    expect(c.maoDeObraCentavos).toBe(20000);
+    expect(c.pecasCentavos).toBe(18000);
+    expect(c.servicosCentavos).toBe(20000);
   });
 
   it("sem diferença, o ajuste é zero", () => {

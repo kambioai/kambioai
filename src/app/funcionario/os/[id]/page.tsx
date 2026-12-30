@@ -153,7 +153,7 @@ export default async function OrdemDetalheFuncionario({
 
           {/* Recibo de entrega (PLAN-4 Fase 4): só com a OS entregue/paga. */}
           {os.status === "entregue" ? (
-            <BotaoReciboOS osId={os.id} placa={os.placa} />
+            <BotaoReciboOS osId={os.id} />
           ) : null}
 
           {/* Nota fiscal (PLAN-9 Fase 4): o funcionário também envia (só venda). */}

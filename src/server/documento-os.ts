@@ -10,8 +10,8 @@ import { criarClienteServico } from "@/lib/supabase/service";
 // Só colunas de VENDA. Nunca acrescente custo, custo_total ou taxa aqui: o
 // funcionário também gera PDF e envia nota (CLAUDE.md §11).
 const COLUNAS_VENDA =
-  "id, status, forma_pagamento, parcelas, total, " +
-  "veiculos(placa, marca, modelo, ano, km, clientes(nome, cpf)), " +
+  "id, numero, status, criado_em, entregue_em, forma_pagamento, parcelas, total, " +
+  "veiculos(placa, marca, modelo, ano, km, clientes(nome, cpf, telefone)), " +
   "os_itens(descricao, quantidade, preco, tipo, catalogo_variantes(codigo))";
 
 /**

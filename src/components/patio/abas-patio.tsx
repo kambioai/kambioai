@@ -6,6 +6,7 @@ import { Car, FileText, ListFilter, Loader2 } from "lucide-react";
 
 import { EstadoVazio } from "@/components/estado-vazio/estado-vazio";
 import { rotuloNumeroOS } from "@/lib/formato";
+import { baixarPdf } from "@/lib/pdf/baixar";
 import { classeStatus, rotuloStatus } from "@/lib/rotulos";
 import { cn } from "@/lib/utils";
 import type { StatusOS } from "@/types";
@@ -283,32 +284,8 @@ function BotaoPdfOS({ osId, placa }: { osId: string; placa: string }) {
 
   async function gerar() {
     setGerando(true);
-    setErro(false);
-    try {
-      const res = await fetch("/api/pdf", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ osId }),
-      });
-      if (!res.ok) {
-        setErro(true);
-        setGerando(false);
-        return;
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${placa || "comprovante"}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      setGerando(false);
-    } catch {
-      setErro(true);
-      setGerando(false);
-    }
+    setErro(!(await baixarPdf({ osId })));
+    setGerando(false);
   }
 
   return (
