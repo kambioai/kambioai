@@ -57,6 +57,8 @@ export interface DadosComprovante {
   veiculo: { placa: string; linhas: string[] } | null;
   /** Só no recibo: "Recebemos de Fulano a quantia de R$ X…". */
   recebemos: string | null;
+  /** O que o cliente reclamou (não sai no recibo). */
+  relato: string | null;
   servicos: LinhaComprovante[];
   pecas: LinhaComprovante[];
   servicosCentavos: number;
@@ -66,6 +68,7 @@ export interface DadosComprovante {
   totalCentavos: number;
   pagamento: string | null;
   garantia: string | null;
+  observacoes: string | null;
   assinatura: string;
   nomeArquivo: string;
 }
@@ -216,6 +219,7 @@ export function montarComprovante(entrada: {
             os.totalCentavos,
           )}${numero ? `, referente à OS nº ${numero}` : ""}.`
         : null,
+    relato: tipo === "recibo" ? null : os.relato,
     servicos,
     pecas,
     servicosCentavos,
@@ -224,6 +228,7 @@ export function montarComprovante(entrada: {
     totalCentavos: os.totalCentavos,
     pagamento,
     garantia: tipo === "orcamento" ? null : textoGarantia(oficina, os.entregueEm),
+    observacoes: os.observacoes,
     assinatura:
       tipo !== "recibo" && os.status !== "entregue"
         ? "Autorizo o serviço"

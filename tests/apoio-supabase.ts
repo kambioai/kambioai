@@ -42,7 +42,11 @@ export async function criarUsuarioLogado(
     email,
     password: SENHA,
   });
-  if (eLogin) throw new Error("signIn: " + eLogin.message);
+  if (eLogin) {
+    // Quem chamou não recebe o id, então a limpeza dele não alcança este usuário.
+    await a.auth.admin.deleteUser(data.user.id);
+    throw new Error("signIn: " + eLogin.message);
+  }
   return { id: data.user.id, sb };
 }
 

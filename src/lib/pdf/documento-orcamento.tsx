@@ -13,6 +13,7 @@ import {
 
 import { formatarReais } from "@/lib/utils";
 import type { DadosComprovante, LinhaComprovante } from "./comprovante";
+import { limparTextos } from "./texto";
 
 // PDF de orçamento, OS e recibo (PLAN-3 Fase 7, refeito na PLAN-11 Fase 3). SÓ valores de venda — nunca custo, taxa
 // ou lucro (o `DadosComprovante` nem os tem).
@@ -97,6 +98,7 @@ const styles = StyleSheet.create({
   },
   secao: { marginBottom: 12 },
   secaoTitulo: { ...titulo, fontSize: 11, marginBottom: 5 },
+  textoLivre: { marginBottom: 2 },
   tabelaHead: {
     flexDirection: "row",
     backgroundColor: C.fundo,
@@ -177,6 +179,23 @@ function Secao({ titulo, linhas }: { titulo: string; linhas: LinhaComprovante[] 
       </View>
       {demais.map((l, i) => (
         <Linha key={`${l.descricao}-${i}`} linha={l} />
+      ))}
+    </View>
+  );
+}
+
+/** Texto digitado, com parágrafos. Cada linha é um <Text>: a fonte não tem "\n". */
+function TextoLivre({ titulo, texto }: { titulo: string; texto: string | null }) {
+  if (!texto) return null;
+  return (
+    <View style={styles.secao}>
+      <Text style={styles.secaoTitulo} minPresenceAhead={30}>
+        {titulo}
+      </Text>
+      {texto.split("\n").map((l, i) => (
+        <Text key={i} style={styles.textoLivre}>
+          {l || " "}
+        </Text>
       ))}
     </View>
   );
@@ -286,8 +305,13 @@ function Documento({
           <Text style={styles.recebemos}>{dados.recebemos}</Text>
         ) : null}
 
+        <TextoLivre titulo="Relato do cliente" texto={dados.relato} />
+
         <Secao titulo="Serviços" linhas={dados.servicos} />
         <Secao titulo="Peças" linhas={dados.pecas} />
+
+        {/* Fora do bloco que não quebra: um texto longo pode passar de página. */}
+        <TextoLivre titulo="Observações" texto={dados.observacoes} />
 
         {/* Do total à assinatura vai tudo junto: se não couber, desce inteiro pra
             próxima página, e a assinatura nunca fica sozinha. */}
@@ -345,5 +369,5 @@ export async function gerarPdfBuffer(
   dados: DadosComprovante,
   logo: string | null,
 ): Promise<Buffer> {
-  return renderToBuffer(<Documento dados={dados} logo={logo} />);
+  return renderToBuffer(<Documento dados={limparTextos(dados)} logo={logo} />);
 }
