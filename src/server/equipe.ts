@@ -8,23 +8,47 @@ import { sincronizarAssinaturaFuncionarios } from "@/server/assinatura";
 import { enviarEmail, urlApp } from "@/lib/email/cliente";
 import { EmailConvite } from "@/lib/email/templates/convite";
 import { membroAtual } from "@/lib/permissoes";
+import { podeGerenciar } from "@/lib/permissoes/equipe";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { criarClienteServico } from "@/lib/supabase/service";
 
-// Escrita da equipe (CLAUDE.md §3, §11): tudo no SERVIDOR, sob RLS. As policies
-// de `convites` e `membros` só liberam o PATRÃO da empresa — a tela é a segunda
-// barreira, não a única. O "aceitar convite" fica numa rota à parte (service
-// role), porque quem aceita ainda não é membro.
+// Escrita da equipe (CLAUDE.md §3, §11): tudo no SERVIDOR, com a service role.
+// O usuário logado NÃO grava `membros` nem `convites` direto (migração 0055) —
+// senão daria pra reativar gente por fora, sem a cobrança do extra. Por isso cada
+// ação aqui confere papel e empresa antes de gravar. O "aceitar convite" fica numa
+// rota à parte, porque quem aceita ainda não é membro.
+
+const SEM_PRO =
+  "Funcionários são do plano PRO. Faça o upgrade pra liberar a equipe.";
 
 type Resultado<T = undefined> =
   | ({ ok: true } & (T extends undefined ? object : T))
   | { ok: false; erro: string };
 
-async function empresaDoUsuario(
-  sb: Awaited<ReturnType<typeof criarClienteServidor>>,
-): Promise<string | null> {
-  const { data } = await sb.from("empresas").select("id").limit(1).maybeSingle();
-  return data?.id ?? null;
+async function planoPro(empresaId: string): Promise<boolean> {
+  const { data } = await criarClienteServico()
+    .from("empresas")
+    .select("plano")
+    .eq("id", empresaId)
+    .maybeSingle();
+  return data?.plano === "pro";
+}
+
+/**
+ * Quem está logado + o membro alvo, já conferido: mesma empresa e papel que ele
+ * pode gerenciar. É a barreira das ações abaixo, que gravam com a service role.
+ */
+async function alvoDaEquipe(membroId: string) {
+  const quem = await membroAtual();
+  if (!quem || !z.string().uuid().safeParse(membroId).success) return null;
+  const { data: alvo } = await criarClienteServico()
+    .from("membros")
+    .select("id, usuario_id, papel, ativo")
+    .eq("id", membroId)
+    .eq("empresa_id", quem.empresaId)
+    .maybeSingle();
+  if (!alvo || !podeGerenciar(quem.papel, alvo.papel)) return null;
+  return { quem, alvo };
 }
 
 const conviteSchema = z.object({
@@ -51,8 +75,7 @@ export async function criarConvite(
     return { ok: false, erro: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   }
 
-  // Quem convida: patrão convida qualquer papel; gerente só funcionário. A RLS
-  // de `convites` repete isso no banco (convites_gerente_funcionario).
+  // Quem convida: patrão convida qualquer papel; gerente só funcionário.
   const quem = await membroAtual();
   if (!quem || (quem.papel !== "patrao" && quem.papel !== "gerente")) {
     return { ok: false, erro: "Sem permissão para convidar." };
@@ -62,22 +85,11 @@ export async function criarConvite(
   }
 
   const sb = await criarClienteServidor();
-  const empresaId = await empresaDoUsuario(sb);
-  if (!empresaId) return { ok: false, erro: "Oficina não encontrada." };
+  const empresaId = quem.empresaId;
 
   // Funcionário é do plano PRO. No Básico, convidar é bloqueado (a tela mostra o
   // upgrade) — assim não há troca de plano "silenciosa" ao convidar.
-  const { data: empPlano } = await sb
-    .from("empresas")
-    .select("plano")
-    .eq("id", empresaId)
-    .maybeSingle();
-  if (empPlano?.plano !== "pro") {
-    return {
-      ok: false,
-      erro: "Funcionários são do plano PRO. Faça o upgrade para convidar.",
-    };
-  }
+  if (!(await planoPro(empresaId))) return { ok: false, erro: SEM_PRO };
 
   // M6.2 — se o e-mail já tem conta no Kambio, avisa em vez de criar um convite
   // que não pode ser aceito (o cadastro recusa e-mail repetido). Todo membro
@@ -110,7 +122,7 @@ export async function criarConvite(
 
   const token = randomBytes(24).toString("base64url");
 
-  const { error } = await sb.from("convites").insert({
+  const { error } = await criarClienteServico().from("convites").insert({
     empresa_id: empresaId,
     token,
     nome: parsed.data.nome.trim(),
@@ -162,30 +174,32 @@ export async function definirAtivoFuncionario(
   membroId: string,
   ativo: boolean,
 ): Promise<Resultado> {
-  if (!z.string().uuid().safeParse(membroId).success)
-    return { ok: false, erro: "Funcionário inválido." };
+  const ctx = await alvoDaEquipe(membroId);
+  // Ligar/desligar vale só pra funcionário (gerente se rebaixa ou se exclui).
+  if (!ctx || ctx.alvo.papel !== "funcionario") {
+    return { ok: false, erro: "Funcionário não encontrado." };
+  }
+  const { quem, alvo } = ctx;
+  if (alvo.ativo === ativo) return { ok: true };
+  // No Básico não há equipe: reativar exigiria o PRO, como convidar.
+  if (ativo && !(await planoPro(quem.empresaId))) {
+    return { ok: false, erro: SEM_PRO };
+  }
 
-  const sb = await criarClienteServidor();
-  // A RLS só deixa o patrão alterar `membros` da própria empresa; e a policy
-  // impede mexer em quem é patrão (papel = funcionario no filtro).
-  const { data: atualizado, error } = await sb
+  const svc = criarClienteServico();
+  const { error } = await svc
     .from("membros")
     .update({ ativo })
-    .eq("id", membroId)
-    .eq("papel", "funcionario")
-    .select("empresa_id")
-    .maybeSingle();
+    .eq("id", alvo.id);
   if (error) return { ok: false, erro: "Não consegui atualizar o funcionário." };
 
   // Ajusta a quantidade de adicionais na assinatura. REATIVAR (ativo=true) é um
   // aumento: cobra o extra na hora — se o cartão não passar, DESFAZ a reativação
   // e devolve o erro (não deixa o acesso voltar sem pagar). DESATIVAR só credita.
-  if (atualizado?.empresa_id) {
-    const sync = await sincronizarAssinaturaFuncionarios(atualizado.empresa_id);
-    if (ativo && !sync.ok) {
-      await sb.from("membros").update({ ativo: false }).eq("id", membroId);
-      return { ok: false, erro: sync.erro };
-    }
+  const sync = await sincronizarAssinaturaFuncionarios(quem.empresaId);
+  if (ativo && !sync.ok) {
+    await svc.from("membros").update({ ativo: false }).eq("id", alvo.id);
+    return { ok: false, erro: sync.erro };
   }
   return { ok: true };
 }
@@ -200,83 +214,53 @@ export async function definirAtivoFuncionario(
  * um novo convite.
  *
  * Permissão (PLAN-5 Fase 6): o PATRÃO exclui funcionário E gerente; o GERENTE só
- * exclui FUNCIONÁRIO (nunca outro gerente nem o patrão). Service role + checagem
- * manual de tenant (alvo da própria empresa) — a service role fura a RLS.
+ * exclui FUNCIONÁRIO (nunca outro gerente nem o patrão) — ver `alvoDaEquipe`.
  */
 export async function excluirFuncionario(membroId: string): Promise<Resultado> {
-  if (!z.string().uuid().safeParse(membroId).success)
-    return { ok: false, erro: "Membro inválido." };
-
-  const membro = await membroAtual();
-  if (!membro || (membro.papel !== "patrao" && membro.papel !== "gerente")) {
-    return { ok: false, erro: "Sem permissão para excluir." };
-  }
+  const ctx = await alvoDaEquipe(membroId);
+  if (!ctx) return { ok: false, erro: "Membro não encontrado." };
+  const { quem, alvo } = ctx;
 
   const svc = criarClienteServico();
-  const { data: alvo } = await svc
-    .from("membros")
-    .select("usuario_id, empresa_id, papel")
-    .eq("id", membroId)
-    .maybeSingle();
-  if (!alvo || alvo.empresa_id !== membro.empresaId || alvo.papel === "patrao") {
-    return { ok: false, erro: "Membro não encontrado." };
-  }
-  // Gerente só exclui funcionário; nunca outro gerente (o patrão exclui os dois).
-  if (membro.papel === "gerente" && alvo.papel !== "funcionario") {
-    return { ok: false, erro: "Só o dono pode excluir um gerente." };
-  }
-
   if (alvo.usuario_id) {
     const { error } = await svc.auth.admin.deleteUser(alvo.usuario_id);
     if (error) return { ok: false, erro: "Não consegui excluir o funcionário." };
   } else {
     // Convite aceito sempre cria usuário; mas, por segurança, cobre o caso sem
     // login apagando a própria linha de vínculo.
-    const { error } = await svc.from("membros").delete().eq("id", membroId);
+    const { error } = await svc.from("membros").delete().eq("id", alvo.id);
     if (error) return { ok: false, erro: "Não consegui excluir o funcionário." };
   }
 
-  await sincronizarAssinaturaFuncionarios(membro.empresaId);
+  await sincronizarAssinaturaFuncionarios(quem.empresaId);
   return { ok: true };
 }
 
 /**
  * Troca o papel de um membro entre funcionário e gerente (PLAN-5 Fase 6). SÓ o
- * patrão faz isso — o gerente NÃO cria nem remove outros gerentes. A RLS
- * (membros_patrao_escreve) já restringe a escrita ao patrão; aqui repetimos e
- * barramos mexer no próprio patrão. Os dois papeis contam como assento pago, então
+ * patrão faz isso — o gerente NÃO cria nem remove outros gerentes, e no próprio
+ * patrão ninguém mexe. Os dois papeis contam como assento pago, então
  * a conta da assinatura não muda (não chamamos o Stripe).
  */
 export async function alterarPapelMembro(
   membroId: string,
   novoPapel: "funcionario" | "gerente",
 ): Promise<Resultado> {
-  if (!z.string().uuid().safeParse(membroId).success)
-    return { ok: false, erro: "Membro inválido." };
   if (novoPapel !== "funcionario" && novoPapel !== "gerente")
     return { ok: false, erro: "Papel inválido." };
 
-  const quem = await membroAtual();
-  if (!quem || quem.papel !== "patrao") {
+  const ctx = await alvoDaEquipe(membroId);
+  if (!ctx) return { ok: false, erro: "Membro não encontrado." };
+  if (ctx.quem.papel !== "patrao") {
     return { ok: false, erro: "Só o dono pode mudar o papel da equipe." };
   }
-
-  const sb = await criarClienteServidor();
-  // Alvo precisa ser da própria empresa e NÃO ser o patrão (só funcionário↔gerente).
-  const { data: alvo } = await sb
-    .from("membros")
-    .select("papel, empresa_id")
-    .eq("id", membroId)
-    .maybeSingle();
-  if (!alvo || alvo.empresa_id !== quem.empresaId || alvo.papel === "patrao") {
-    return { ok: false, erro: "Membro não encontrado." };
-  }
+  const { alvo } = ctx;
   if (alvo.papel === novoPapel) return { ok: true };
 
-  const { error } = await sb
+  const { error } = await criarClienteServico()
     .from("membros")
     .update({ papel: novoPapel })
-    .eq("id", membroId);
+    .eq("id", alvo.id);
   if (error) return { ok: false, erro: "Não consegui mudar o papel." };
   return { ok: true };
 }

@@ -50,15 +50,30 @@ d("equipe e convite do funcionário", () => {
     empresas.push(patraoB.empresaId);
     usuarios.push(patraoB.userId);
 
-    // Patrão A cria o convite (sob RLS: só o patrão da empresa consegue).
+    // Migração 0055: convite e vínculo só pelo servidor (service role).
     const token = `tok_${ts}_abcdefghij`;
-    const criado = await patrao.sb.from("convites").insert({
+    const convite = {
       empresa_id: patrao.empresaId,
       token,
       nome: "Carlos",
       papel: "funcionario",
-    });
+    };
+    expect((await patrao.sb.from("convites").insert(convite)).error?.code).toBe("42501");
+    const criado = await a.from("convites").insert(convite);
     expect(criado.error).toBeNull();
+    // Convite de "dono" nem o servidor consegue criar.
+    const dono = await a
+      .from("convites")
+      .insert({ ...convite, token: `${token}_dono`, papel: "patrao" });
+    expect(dono.error?.code).toBe("23514");
+    // O patrão lê o convite, mas não estica a validade.
+    const lido = await patrao.sb.from("convites").select("id").eq("token", token);
+    expect(lido.data).toHaveLength(1);
+    const esticar = await patrao.sb
+      .from("convites")
+      .update({ expira_em: "2099-01-01" })
+      .eq("token", token);
+    expect(esticar.error?.code).toBe("42501");
 
     // Isolamento: o patrão B não enxerga o convite da empresa A.
     const vistoPorB = await patraoB.sb
@@ -89,8 +104,20 @@ d("equipe e convite do funcionário", () => {
     const base = await func.sb.from("catalogo_itens").select("*");
     expect(base.data ?? []).toHaveLength(0);
 
-    // Patrão desativa o funcionário → acesso cortado na hora.
-    const desat = await patrao.sb
+    // Por fora das telas, o patrão não mexe na equipe (seria de graça).
+    for (const papelOuAtivo of [{ ativo: true }, { papel: "gerente" }]) {
+      const r = await patrao.sb.from("membros").update(papelOuAtivo).eq("usuario_id", func.id);
+      expect(r.error?.code).toBe("42501");
+    }
+    const incluir = await patrao.sb
+      .from("membros")
+      .insert({ usuario_id: patraoB.userId, empresa_id: patrao.empresaId, papel: "funcionario", ativo: true });
+    expect(incluir.error?.code).toBe("42501");
+    const apagar = await patrao.sb.from("membros").delete().eq("usuario_id", func.id);
+    expect(apagar.error?.code).toBe("42501");
+
+    // Servidor desativa o funcionário → acesso cortado na hora.
+    const desat = await a
       .from("membros")
       .update({ ativo: false })
       .eq("usuario_id", func.id)

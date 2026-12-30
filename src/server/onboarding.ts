@@ -6,6 +6,7 @@ import { enviarEmail, urlApp } from "@/lib/email/cliente";
 import { EmailBoasVindas } from "@/lib/email/templates/boas-vindas";
 import { segmentoLivreValido } from "@/lib/onboarding/segmento";
 import { criarClienteServidor } from "@/lib/supabase/server";
+import { criarClienteServico } from "@/lib/supabase/service";
 
 // Escrita sensível do onboarding (CLAUDE.md §3): roda no SERVIDOR, com a sessão
 // do usuário (sob RLS), validando tudo com Zod. Dinheiro em centavos.
@@ -104,7 +105,8 @@ export async function criarEmpresa(
     data: { user },
   } = await sb.auth.getUser();
   if (user?.email) {
-    await sb
+    // Service role: o usuário logado não grava `membros` (migração 0055).
+    await criarClienteServico()
       .from("membros")
       .update({ email: user.email })
       .eq("usuario_id", user.id)

@@ -143,7 +143,7 @@ franquia, prisma, combustível, tempo de mão de obra.
 - **Aprovação visual do dono** com um PDF de cada tipo antes do merge.
 
 ## Fase 4 — Relato do cliente e observações
-- **Migração 0055:** `ordens_servico.relato` e `ordens_servico.observacoes`.
+- **Migração 0056:** `ordens_servico.relato` e `ordens_servico.observacoes`.
 - Dois campos **opcionais** no detalhe da OS, para os três perfis, com as mesmas
   regras de edição já existentes (funcionário só nos próprios, dia fechado
   bloqueado).
@@ -197,7 +197,7 @@ Nada da Fase 7 começa sem isto respondido:
 Parte A e a Fase 6 continuam valendo.
 
 ## Fase 6 — Preparar para duas notas (já melhora a NFC-e)
-- **Migração 0056**, em `fiscal_eventos`:
+- **Migração 0057**, em `fiscal_eventos`:
   - `modelo` (`nfce` | `nfse`, nulo na integração aberta). Eventos antigos da
     Bling: `nfce`, exceto se algum for da época da NF-e (conferir antes);
   - `id_externo`, o id da nota na Bling;
@@ -270,8 +270,9 @@ parceira) e é o que mais pode atrasar.
 - **0052** — `os_itens.tipo` + RPCs e view (Fase 1)
 - **0053** — número, entrega e dados da oficina (Fase 2)
 - **0054** — segurança: plano, assinatura e isenção só pelo servidor (fora do plano)
-- **0055** — relato e observações (Fase 4)
-- **0056** — duas notas por OS (Fase 6)
+- **0055** — segurança: equipe só pelo servidor (fora do plano)
+- **0056** — relato e observações (Fase 4)
+- **0057** — duas notas por OS (Fase 6)
 - Endereço do cliente — só se a Fase 5 exigir
 
 ## Riscos
