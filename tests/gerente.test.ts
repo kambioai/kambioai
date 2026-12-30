@@ -186,43 +186,16 @@ d("Papel gerente (RLS)", () => {
       .single();
     expect(empDepois?.nome).toBe("Oficina Gerente"); // RLS barrou a edição
 
-    // ===== 4) Gerente gerencia FUNCIONÁRIO, não gerente/patrão =====
-    // Desativa o funcionário: permitido.
-    await gerente.sb
-      .from("membros")
-      .update({ ativo: false })
-      .eq("id", funcMembroId)
-      .eq("papel", "funcionario");
-    const { data: funcDepois } = await a
-      .from("membros")
-      .select("ativo")
-      .eq("id", funcMembroId)
-      .single();
-    expect(funcDepois?.ativo).toBe(false);
-
-    // Promover o funcionário a gerente: barrado (with check).
-    await gerente.sb
-      .from("membros")
-      .update({ papel: "gerente" })
-      .eq("id", funcMembroId);
-    const { data: funcPapel } = await a
-      .from("membros")
-      .select("papel")
-      .eq("id", funcMembroId)
-      .single();
-    expect(funcPapel?.papel).toBe("funcionario");
-
-    // Mexer no próprio gerente (ou no patrão): barrado — continua ativo.
-    await gerente.sb
-      .from("membros")
-      .update({ ativo: false })
-      .eq("id", memGer?.id ?? "");
-    const { data: gerDepois } = await a
-      .from("membros")
-      .select("ativo")
-      .eq("id", memGer?.id ?? "")
-      .single();
-    expect(gerDepois?.ativo).toBe(true);
+    // ===== 4) Equipe: por fora do servidor, o gerente não grava (0055) =====
+    // As regras de quem gerencia quem estão em tests/equipe-permissao.test.ts.
+    for (const [id, campo] of [
+      [funcMembroId, { ativo: false }],
+      [funcMembroId, { papel: "gerente" }],
+      [memGer?.id ?? "", { ativo: false }],
+    ] as const) {
+      const r = await gerente.sb.from("membros").update(campo).eq("id", id);
+      expect(r.error?.code).toBe("42501");
+    }
 
     // ===== 5) Isolamento: gerente de A não enxerga B =====
     const idsVisiveis = (osGer ?? []).map((o) => o.id);
@@ -235,14 +208,6 @@ d("Papel gerente (RLS)", () => {
     ).toBe(true);
 
     // ===== 6) Funcionário continua SEM dinheiro =====
-    // O gerente desativou o funcionário no passo 4; reativa pelo service role só
-    // para checar que, ATIVO, ele vê o histórico mas SEM valor/custo (a RPC
-    // filtra `ativo = true`, então inativo não enxergaria nada).
-    await a
-      .from("membros")
-      .update({ ativo: true })
-      .eq("id", funcMembroId);
-
     // Base com dinheiro é só do gestor: o funcionário lê 0 linhas na tabela-base.
     const { data: catFunc } = await func.sb
       .from("catalogo_itens")

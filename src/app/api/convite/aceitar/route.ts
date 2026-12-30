@@ -63,6 +63,23 @@ export async function POST(req: Request) {
     );
   }
 
+  // Convite só traz funcionário ou gerente, e só no plano PRO. Vale conferir aqui
+  // também: o plano pode ter mudado depois que o convite saiu.
+  const { data: empresa } = await admin
+    .from("empresas")
+    .select("plano")
+    .eq("id", convite.empresa_id)
+    .maybeSingle();
+  if (convite.papel === "patrao" || empresa?.plano !== "pro") {
+    return NextResponse.json(
+      {
+        ok: false,
+        erro: "Este convite não é mais válido. Fale com o dono da oficina.",
+      },
+      { status: 400 },
+    );
+  }
+
   // 2) Se este for um assento EXTRA pago (3º em diante), cobra na hora ANTES de
   // criar a conta. Se o cartão do patrão não passar, aborta o cadastro — a
   // pessoa não entra e a oficina NÃO é bloqueada (o dono regulariza e ela tenta
