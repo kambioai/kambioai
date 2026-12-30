@@ -7,10 +7,9 @@
 // Bling, na conta da oficina. Trocamos NF-e→NFC-e porque a NFC-e dispensa
 // endereço do destinatário ("CPF na nota"), que travava a NF-e.
 //
-// ⚠️ Os endpoints/corpo da API v3 da Bling ficam centralizados em constantes.ts
-// (BLING_NFCE) — a confirmar contra a 1ª resposta real. O fluxo é defensivo
-// (nunca lança; grava a resposta crua em ultima_resposta) pra, no teste real,
-// lermos o que a Bling devolve e ajustarmos. Em erro, o evento fica 'erro'.
+// O id da nota na Bling fica em `payload.bling.notaId` do evento: tentar de novo
+// CONTINUA a mesma nota em vez de criar outra. O fluxo nunca lança; em erro, grava
+// a resposta crua em ultima_resposta e o evento fica 'erro'.
 
 import "server-only";
 
@@ -18,8 +17,9 @@ import {
   BLING_API_BASE,
   BLING_NFCE,
 } from "@/lib/fiscal/bling/constantes";
-import { mapearNfceBling } from "@/lib/fiscal/bling/mapear";
+import { mapearNfceBling, tiposPagamentoBling } from "@/lib/fiscal/bling/mapear";
 import { tokenBlingValido } from "@/lib/fiscal/bling/oauth";
+import { destinoDaNota } from "@/lib/fiscal/bling/situacao";
 import type { ResultadoEnvio } from "@/lib/fiscal/envio";
 import type { PayloadFiscal } from "@/lib/fiscal/payload";
 import { criarClienteServico } from "@/lib/supabase/service";
@@ -34,7 +34,7 @@ interface RespostaBling {
 /** Chamada genérica à API da Bling (Bearer). Nunca lança. */
 async function chamar(
   token: string,
-  metodo: "GET" | "POST",
+  metodo: "GET" | "POST" | "PUT",
   caminho: string,
   corpo?: unknown,
 ): Promise<RespostaBling> {
@@ -65,7 +65,7 @@ async function chamar(
   }
 }
 
-/** Tenta extrair o id da NF-e criada da resposta da Bling (formato { data: { id } }). */
+/** Tenta extrair o id da nota criada da resposta da Bling (formato { data: { id } }). */
 function idDaNota(corpo: unknown): string | null {
   const data = (corpo as { data?: { id?: unknown } } | null)?.data;
   const id = data?.id;
@@ -97,8 +97,41 @@ function dadosDaNota(corpo: unknown): {
   };
 }
 
+function situacaoDaNota(corpo: unknown): number | null {
+  const s = (corpo as { data?: { situacao?: unknown } } | null)?.data?.situacao;
+  return typeof s === "number" ? s : null;
+}
+
+/** Id da nota guardado numa tentativa anterior desta OS. */
+function notaGuardada(payload: Json): string | null {
+  const id = (payload as { bling?: { notaId?: unknown } } | null)?.bling?.notaId;
+  return typeof id === "string" && id.length > 0 ? id : null;
+}
+
 /**
- * Emite a NF-e da OS pela Bling e grava o evento. Reaproveita o pacote já
+ * Id da forma de pagamento na conta da oficina. Best-effort: o app pode não ter
+ * essa permissão na Bling; aí a nota segue com o valor e sem a forma.
+ */
+async function buscarFormaPagamento(
+  token: string,
+  forma: string,
+): Promise<number | null> {
+  const tipos = tiposPagamentoBling(forma);
+  if (tipos.length === 0) return null;
+  const filtro = tipos
+    .map((t) => `${encodeURIComponent("tiposPagamentos[]")}=${t}`)
+    .join("&");
+  const r = await chamar(token, "GET", `/formas-pagamentos?situacao=1&${filtro}`);
+  const lista = (r.corpo as { data?: unknown } | null)?.data;
+  if (!r.ok || !Array.isArray(lista)) return null;
+  const achada = (lista as { id?: unknown; tipoPagamento?: unknown }[]).find(
+    (f) => typeof f.tipoPagamento === "number" && tipos.includes(f.tipoPagamento),
+  );
+  return typeof achada?.id === "number" ? achada.id : null;
+}
+
+/**
+ * Emite a NFC-e da OS pela Bling e grava o evento. Reaproveita o pacote já
  * montado (só venda) — o mapeador nunca vê custo/lucro.
  */
 export async function despacharBling(
@@ -107,6 +140,11 @@ export async function despacharBling(
   payload: PayloadFiscal,
 ): Promise<ResultadoEnvio> {
   const sb = criarClienteServico();
+  let notaId: string | null = null;
+
+  // Pacote + a referência da nota na Bling, pra próxima tentativa continuar nela.
+  const pacote = (): Json =>
+    ({ ...payload, ...(notaId ? { bling: { notaId } } : {}) }) as unknown as Json;
 
   const gravarErro = async (msg: string): Promise<ResultadoEnvio> => {
     await sb.from("fiscal_eventos").insert({
@@ -114,7 +152,7 @@ export async function despacharBling(
       os_id: osId,
       tipo: "emissao",
       status: "erro",
-      payload: payload as unknown as Json,
+      payload: pacote(),
       tentativas: 1,
       ultima_resposta: msg.slice(0, 2000),
     });
@@ -142,38 +180,111 @@ export async function despacharBling(
   }
 
   // Sem item de produto não há NFC-e de peça (serviço é NFS-e, outra fase).
-  const corpoNfce = mapearNfceBling(payload);
-  if (corpoNfce.itens.length === 0) {
+  if (!payload.itens.some((i) => i.tipo === "produto")) {
     return gravarErro(
       "Esta OS não tem peça (produto) para emitir NFC-e. (Serviço será NFS-e, em breve.)",
     );
   }
 
-  // 1) cria a NFC-e
-  const criada = await chamar(token, "POST", BLING_NFCE, corpoNfce);
-  if (!criada.ok) {
-    const cru = JSON.stringify(criada.corpo);
-    // A Bling recusa conteúdo idêntico ao de uma nota já lançada. Mensagem clara
-    // (não é "faltou dado": a nota já existe — mude a OS se precisa de outra).
-    if (/j[áa]\s+existe|este\s+xml/i.test(cru)) {
+  const registrarNota = async (corpoNota: unknown): Promise<ResultadoEnvio> => {
+    const destino = destinoDaNota(situacaoDaNota(corpoNota));
+    if (destino === "recusada" || destino === "encerrada") {
       return gravarErro(
-        "Essa nota já foi lançada na Bling (conteúdo idêntico a uma existente). Se precisa de uma nova, altere a OS (ex.: quantidade).",
+        "A SEFAZ não autorizou a nota. Abra a nota na Bling para ver o motivo.",
       );
     }
-    return gravarErro(
-      `A Bling recusou a criação da nota (HTTP ${criada.status}). ${cru}`,
-    );
+    const autorizada = destino === "autorizada";
+    const dados = dadosDaNota(corpoNota);
+    const { error } = await sb.from("fiscal_eventos").insert({
+      empresa_id: empresaId,
+      os_id: osId,
+      tipo: "emissao",
+      status: autorizada ? "confirmado" : "enviado",
+      payload: pacote(),
+      tentativas: 1,
+      ultima_resposta: `Bling nota ${notaId}`,
+      numero_nota: autorizada ? dados.numero : null,
+      serie: autorizada ? dados.serie : null,
+      chave_acesso: autorizada ? dados.chave : null,
+      link_pdf: autorizada ? dados.pdf : null,
+      link_xml: autorizada ? dados.xml : null,
+    });
+    if (error) {
+      return {
+        ok: false,
+        erro: "A nota foi enviada à Bling, mas não consegui salvar aqui. Confira na Bling antes de tentar de novo.",
+      };
+    }
+    return { ok: true, status: "enviado" };
+  };
+
+  // 1) já existe nota desta OS na Bling? Continua nela.
+  const { data: anteriores, error: erroAnteriores } = await sb
+    .from("fiscal_eventos")
+    .select("payload")
+    .eq("empresa_id", empresaId)
+    .eq("os_id", osId)
+    .eq("tipo", "emissao")
+    .order("criado_em", { ascending: false })
+    .limit(50);
+  if (erroAnteriores) {
+    return { ok: false, erro: "Não consegui conferir as notas desta OS. Tente de novo." };
   }
-  const notaId = idDaNota(criada.corpo);
+  notaId =
+    (anteriores ?? []).map((e) => notaGuardada(e.payload)).find(Boolean) ?? null;
+
+  let numeroAtual: string | null = null;
+  if (notaId) {
+    const atual = await chamar(token, "GET", `${BLING_NFCE}/${notaId}`);
+    if (atual.status === 404) {
+      notaId = null; // apagada na Bling: cria outra
+    } else if (!atual.ok) {
+      // Sem saber a situação, criar ou reenviar poderia duplicar a nota.
+      return gravarErro(
+        `Não consegui consultar a nota na Bling (HTTP ${atual.status}). Tente de novo em instantes.`,
+      );
+    } else {
+      const destino = destinoDaNota(situacaoDaNota(atual.corpo));
+      if (destino === "autorizada" || destino === "processando") {
+        return registrarNota(atual.corpo);
+      }
+      if (destino === "encerrada") notaId = null;
+      else numeroAtual = dadosDaNota(atual.corpo).numero;
+    }
+  }
+
+  // 2) cria a NFC-e, ou atualiza a que ficou parada
+  const corpoNfce = mapearNfceBling(
+    payload,
+    await buscarFormaPagamento(token, payload.pagamento.forma),
+  );
+  const salva = notaId
+    ? await chamar(token, "PUT", `${BLING_NFCE}/${notaId}`, {
+        ...corpoNfce,
+        ...(numeroAtual ? { numero: numeroAtual } : {}),
+      })
+    : await chamar(token, "POST", BLING_NFCE, corpoNfce);
+  if (!salva.ok) {
+    const cru = JSON.stringify(salva.corpo);
+    // A Bling recusa conteúdo idêntico ao de uma nota já lançada.
+    if (/j[áa]\s+existe|este\s+xml/i.test(cru)) {
+      return gravarErro(
+        "Essa nota já foi lançada na Bling (conteúdo idêntico a uma existente). Confira as notas na Bling.",
+      );
+    }
+    return gravarErro(`A Bling recusou os dados da nota (HTTP ${salva.status}). ${cru}`);
+  }
+  notaId = notaId ?? idDaNota(salva.corpo);
   if (!notaId) {
     return gravarErro(
-      `A Bling criou a nota mas não devolveu o id. ${JSON.stringify(criada.corpo)}`,
+      `A Bling criou a nota mas não devolveu o id. ${JSON.stringify(salva.corpo)}`,
     );
   }
 
-  // 2) envia (emite) a NFC-e
+  // 3) envia pra SEFAZ
   const enviada = await chamar(token, "POST", `${BLING_NFCE}/${notaId}/enviar`);
-  if (!enviada.ok) {
+  // Falha de rede ou 5xx é resposta incerta: a releitura abaixo decide.
+  if (!enviada.ok && enviada.status >= 400 && enviada.status < 500) {
     return gravarErro(
       `A Bling recusou o envio da nota (HTTP ${enviada.status}). ${JSON.stringify(
         enviada.corpo,
@@ -181,28 +292,14 @@ export async function despacharBling(
     );
   }
 
-  // 3) lê os dados da nota (número/chave/links) — do envio ou relendo a nota
-  let dados = dadosDaNota(enviada.corpo);
-  if (!dados.numero && !dados.chave) {
-    const relida = await chamar(token, "GET", `${BLING_NFCE}/${notaId}`);
-    if (relida.ok) dados = dadosDaNota(relida.corpo);
+  // 4) relê a nota: só a situação dela diz se foi autorizada
+  const relida = await chamar(token, "GET", `${BLING_NFCE}/${notaId}`);
+  if (
+    !enviada.ok &&
+    relida.ok &&
+    destinoDaNota(situacaoDaNota(relida.corpo)) === "rascunho"
+  ) {
+    return gravarErro("A Bling não respondeu ao envio. Tente de novo em instantes.");
   }
-
-  // 4) grava o evento confirmado — o card da OS passa a mostrar a nota
-  await sb.from("fiscal_eventos").insert({
-    empresa_id: empresaId,
-    os_id: osId,
-    tipo: "emissao",
-    status: "confirmado",
-    payload: payload as unknown as Json,
-    tentativas: 1,
-    ultima_resposta: `Bling nota ${notaId}`,
-    numero_nota: dados.numero,
-    serie: dados.serie,
-    chave_acesso: dados.chave,
-    link_pdf: dados.pdf,
-    link_xml: dados.xml,
-  });
-
-  return { ok: true, status: "enviado" };
+  return registrarNota(relida.ok ? relida.corpo : null);
 }

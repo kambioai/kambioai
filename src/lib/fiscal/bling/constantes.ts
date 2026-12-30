@@ -43,10 +43,9 @@ export const BLING_API_BASE = "https://api.bling.com.br/Api/v3";
  * nota" basta), ao contrário da NF-e (modelo 55, que exige endereço e por isso
  * travava a emissão). O envio/leitura seguem o mesmo padrão do `/nfe` que já
  * funcionou: `POST /nfce` (cria) · `POST /nfce/{id}/enviar` (emite) ·
- * `GET /nfce/{id}` (relê).
+ * `GET /nfce/{id}` (relê) · `PUT /nfce/{id}` (corrige).
  *
- * ⚠️ Caminho exato da API v3 a confirmar contra a 1ª resposta real — se a Bling
- * devolver 404 aqui, é só trocar este valor (tudo passa por ele).
+ * Caminho confirmado em 2026-12-30 (criação real) e na especificação oficial.
  */
 export const BLING_NFCE = "/nfce";
 

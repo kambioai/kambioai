@@ -100,48 +100,107 @@ export function mapearNfeBling(p: PayloadFiscal): NfeBling {
 }
 
 /**
- * Corpo da **NFC-e** (modelo 65) — a nota de balcão/consumidor. Igual à NF-e no
- * essencial (só produto, data no fuso de SP, dinheiro em reais), mas **o
- * destinatário é opcional**: NFC-e dispensa endereço, e sem CPF é "consumidor
- * não identificado". Por isso o `contato` só vai quando há CPF/CNPJ ("CPF na
- * nota") — assim a Bling não cobra endereço (o que travava a NF-e).
+ * Data E HORA da operação (`YYYY-MM-DD HH:mm:ss`, fuso de São Paulo) — o formato
+ * da especificação da NFC-e. Só com a data, a Bling guardava "0000-00-00".
+ */
+export function dataHoraOperacaoBling(iso: string): string {
+  const d = new Date(iso);
+  const quando = Number.isNaN(d.getTime()) ? new Date() : d;
+  const hora = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "America/Sao_Paulo",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).format(quando);
+  return `${dataOperacaoBling(quando.toISOString())} ${hora}`;
+}
+
+/** Códigos `tipoPagamento` da Bling para cada forma de pagamento da OS. */
+export function tiposPagamentoBling(forma: string): number[] {
+  switch (forma) {
+    case "dinheiro":
+      return [1];
+    case "credito":
+      return [3];
+    case "debito":
+      return [4];
+    case "pix":
+      return [17, 20];
+    default:
+      return [];
+  }
+}
+
+/**
+ * Corpo da **NFC-e** (modelo 65) — a nota de balcão/consumidor. Campos conforme a
+ * especificação oficial da API v3 (developer.bling.com.br/referencia). O
+ * destinatário só vai quando há CPF/CNPJ ("CPF na nota"); sem documento é
+ * consumidor não identificado. Natureza da operação, NCM e impostos vêm do
+ * cadastro da oficina na Bling.
  */
 export interface NfceBling {
   tipo: 1;
   dataOperacao: string;
   /** Só quando há documento (CPF/CNPJ). Ausente = consumidor não identificado. */
-  contato?: ContatoBling;
-  itens: ItemNfeBling[];
+  contato?: ContatoBling & {
+    /** 9 = não contribuinte: NFC-e é sempre venda a consumidor final. */
+    contribuinte: 9;
+  };
+  itens: (ItemNfeBling & { unidade: "UN"; tipo: "P" })[];
+  /** Pagamento: a soma tem que bater com os itens DESTA nota (só peças). */
+  parcelas: {
+    data: string;
+    valor: number;
+    formaPagamento?: { id: number };
+  }[];
 }
 
-export function mapearNfceBling(p: PayloadFiscal): NfceBling {
-  // Como a NF-e: só PRODUTO entra (serviço é NFS-e, outra fase).
-  const itens = p.itens
-    .filter((i) => i.tipo === "produto")
-    .map((i) => ({
-      codigo: i.codigo,
-      descricao: i.descricao,
-      quantidade: i.quantidade,
-      valor: centavosParaReais(i.valorUnitarioCentavos),
-    }));
-
+export function mapearNfceBling(
+  p: PayloadFiscal,
+  /** Id da forma de pagamento na conta Bling da oficina, quando encontrado. */
+  formaPagamentoId: number | null = null,
+): NfceBling {
+  // Só PRODUTO entra (serviço é NFS-e, outra fase).
+  const produtos = p.itens.filter((i) => i.tipo === "produto");
+  const totalCentavos = produtos.reduce(
+    (s, i) => s + i.valorUnitarioCentavos * i.quantidade,
+    0,
+  );
   const doc = soDigitos(p.destinatario?.documento ?? null);
 
   const corpo: NfceBling = {
     tipo: 1,
-    dataOperacao: dataOperacaoBling(p.referencia.dataIso),
-    itens,
+    dataOperacao: dataHoraOperacaoBling(p.referencia.dataIso),
+    itens: produtos.map((i) => ({
+      codigo: i.codigo,
+      descricao: i.descricao,
+      unidade: "UN",
+      quantidade: i.quantidade,
+      valor: centavosParaReais(i.valorUnitarioCentavos),
+      tipo: "P",
+    })),
+    // Uma parcela só: na NFC-e o que conta é a forma e o valor pago.
+    parcelas:
+      produtos.length > 0
+        ? [
+            {
+              data: dataOperacaoBling(p.referencia.dataIso),
+              valor: centavosParaReais(totalCentavos),
+              ...(formaPagamentoId
+                ? { formaPagamento: { id: formaPagamentoId } }
+                : {}),
+            },
+          ]
+        : [],
   };
 
-  // "CPF na nota": só manda destinatário quando há documento. Sem documento =
-  // consumidor não identificado (NFC-e permite e NÃO pede endereço). Um nome
-  // sem CPF não identifica ninguém na NFC-e e poderia reacender a cobrança de
-  // endereço — então é omitido de propósito.
   if (doc) {
     corpo.contato = {
       nome: p.destinatario?.nome?.trim() || "Consumidor final",
       tipoPessoa: tipoPessoaPorDoc(doc),
       numeroDocumento: doc,
+      contribuinte: 9,
     };
   }
 

@@ -321,3 +321,10 @@ Bling e certificado, sem código).
 Além do previsto, a 0052 corrige o trigger `forcar_preco_catalogo`: ele ignorava a
 peça por carro/ano, tratava o gerente como funcionário e regravava o preço antigo em
 updates do servidor.
+
+**Fase 6: adiantada em parte** (branch `f11-06a-nfce-campos`, sem migração). A NFC-e passou a
+mandar pagamento, unidade, tipo do item, data com hora e contribuinte, conforme a especificação
+oficial da Bling. Tentar de novo continua a mesma nota (id em `payload.bling.notaId`), e
+"emitida" só aparece com a SEFAZ autorizando. **Falta:** a migração 0057 (modelo, `id_externo`,
+índice único), a reserva contra clique duplo e os avisos da Fase 6. **Emissão ainda não provada:**
+depende de certificado A1, Inscrição Estadual e credenciamento.
