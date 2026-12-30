@@ -951,6 +951,8 @@ export type Database = {
         Row: {
           entregue_em: string | null
           numero: number
+          relato: string | null
+          observacoes: string | null
           atualizado_em: string
           autor_id: string | null
           autor_nome: string | null
@@ -971,6 +973,8 @@ export type Database = {
         Insert: {
           entregue_em?: string | null
           numero?: number
+          relato?: string | null
+          observacoes?: string | null
           atualizado_em?: string
           autor_id?: string | null
           autor_nome?: string | null
@@ -993,6 +997,8 @@ export type Database = {
         Update: {
           entregue_em?: string | null
           numero?: number
+          relato?: string | null
+          observacoes?: string | null
           atualizado_em?: string
           autor_id?: string | null
           autor_nome?: string | null
@@ -1411,6 +1417,8 @@ export type Database = {
         Row: {
           entregue_em: string | null
           numero: number | null
+          relato: string | null
+          observacoes: string | null
           atualizado_em: string | null
           autor_id: string | null
           autor_nome: string | null
@@ -1602,6 +1610,14 @@ export type Database = {
           p_forma_pagamento: Database["public"]["Enums"]["forma_pagamento"]
           p_parcelas: number
           p_itens: Json
+        }
+        Returns: undefined
+      }
+      salvar_anotacoes_os: {
+        Args: {
+          p_os_id: string
+          p_relato: string | null
+          p_observacoes: string | null
         }
         Returns: undefined
       }

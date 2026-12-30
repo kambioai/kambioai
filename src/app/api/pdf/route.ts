@@ -82,6 +82,8 @@ export async function POST(req: Request) {
         codigo: it.codigo ?? null,
       })),
       totalCentavos: totais.totalCentavos,
+      relato: null,
+      observacoes: null,
     };
   }
 

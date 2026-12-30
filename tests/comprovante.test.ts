@@ -75,6 +75,14 @@ describe("montarComprovante", () => {
     expect(montar({}, false, { ...oficinaVazia, cidade: "Rio Preto - SP", uf: "SP" }).oficina.linhas).toEqual(["Rio Preto - SP"]);
   });
 
+  it("relato sai no orçamento e na OS; observações saem em todos", () => {
+    const texto = { relato: "Barulho ao frear", observacoes: "Pneu gasto" };
+    for (const status of ["orcamento", "pronto"] as const) {
+      expect(montar({ ...texto, status })).toMatchObject(texto);
+    }
+    expect(montar(texto, true)).toMatchObject({ relato: null, observacoes: "Pneu gasto" });
+  });
+
   it("total combinado vira ajuste; avulso a definir fica nas peças", () => {
     const d = montar({ itens: [servico, { ...peca, tipo: null }], totalCentavos: 45000 });
     expect(d).toMatchObject({ ajusteCentavos: -5000, pecasCentavos: 30000, totalCentavos: 45000 });

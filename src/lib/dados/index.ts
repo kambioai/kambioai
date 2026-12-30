@@ -298,7 +298,7 @@ export async function listarVeiculos(): Promise<VeiculoMock[]> {
 
 // Seleção padrão de uma OS com veículo e itens (para montar OrdemMock).
 const SELECT_OS =
-  "id, numero, status, total, custo_total, taxa, forma_pagamento, criado_em, entregue_em, autor_id, autor_nome, " +
+  "id, numero, status, total, custo_total, taxa, forma_pagamento, criado_em, entregue_em, relato, observacoes, autor_id, autor_nome, " +
   "veiculos(placa, modelo, km), os_itens(descricao, quantidade, preco, " +
   "catalogo_itens(tipo), " +
   "catalogo_variantes(marca, modelo, ano_de, ano_ate, motor_versao, codigo))";
@@ -307,6 +307,8 @@ interface LinhaOS {
   id: string;
   numero: number;
   entregue_em: string | null;
+  relato: string | null;
+  observacoes: string | null;
   status: StatusOS;
   total: number;
   custo_total: number;
@@ -365,6 +367,8 @@ function paraOrdem(o: LinhaOS, autores: Map<string, string>): OrdemMock {
     id: o.id,
     numero: o.numero,
     entregueEmRotulo: o.entregue_em ? dataRotulo(o.entregue_em) : null,
+    relato: o.relato,
+    observacoes: o.observacoes,
     placa: o.veiculos?.placa ?? "—",
     modelo: o.veiculos?.modelo ?? "",
     km: o.veiculos?.km ?? null,
@@ -1377,6 +1381,8 @@ export interface OrdemFuncionarioDetalhe {
   id: string;
   numero: number | null;
   entregueEmRotulo: string | null;
+  relato: string | null;
+  observacoes: string | null;
   placa: string;
   modelo: string;
   km: number | null;
@@ -1404,7 +1410,7 @@ export async function buscarOrdemFuncionario(
     sb
       .from("vw_ordens_funcionario")
       .select(
-        "id, numero, status, veiculo_id, criado_em, entregue_em, autor_id, autor_nome",
+        "id, numero, status, veiculo_id, criado_em, entregue_em, relato, observacoes, autor_id, autor_nome",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -1475,6 +1481,8 @@ export async function buscarOrdemFuncionario(
     id: os.id ?? id,
     numero: os.numero,
     entregueEmRotulo: os.entregue_em ? dataRotulo(os.entregue_em) : null,
+    relato: os.relato,
+    observacoes: os.observacoes,
     placa,
     modelo,
     km,

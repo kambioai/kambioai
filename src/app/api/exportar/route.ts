@@ -37,7 +37,7 @@ export async function GET() {
     sb
       .from("ordens_servico")
       .select(
-        "status, total, custo_total, taxa, forma_pagamento, parcelas, origem, transcricao, criado_em, os_itens(descricao, quantidade, preco, custo)",
+        "status, total, custo_total, taxa, forma_pagamento, parcelas, origem, transcricao, relato, observacoes, criado_em, os_itens(descricao, quantidade, preco, custo)",
       )
       .order("criado_em", { ascending: false }),
     sb.from("custos_fixos").select("nome, valor"),

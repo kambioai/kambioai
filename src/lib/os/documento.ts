@@ -17,6 +17,8 @@ export interface LinhaOSDocumento {
   forma_pagamento: FormaPagamento | null;
   parcelas: number | null;
   total: number;
+  relato: string | null;
+  observacoes: string | null;
   veiculos: {
     placa: string;
     marca: string | null;
@@ -71,6 +73,10 @@ export interface OSDocumento {
   itens: ItemDocumento[];
   /** Total COBRADO (o salvo na OS) — pode diferir da soma dos itens. */
   totalCentavos: number;
+  /** O que o cliente reclamou. */
+  relato: string | null;
+  /** Observações da oficina pro cliente. */
+  observacoes: string | null;
 }
 
 export function montarOSDocumento(linha: LinhaOSDocumento): OSDocumento {
@@ -103,5 +109,7 @@ export function montarOSDocumento(linha: LinhaOSDocumento): OSDocumento {
       codigo: it.catalogo_variantes?.codigo ?? null,
     })),
     totalCentavos: linha.total,
+    relato: linha.relato,
+    observacoes: linha.observacoes,
   };
 }

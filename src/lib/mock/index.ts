@@ -161,6 +161,9 @@ export interface OrdemMock {
   numero?: number;
   /** Data da entrega (null = não entregue, ou entregue antes da 0053). */
   entregueEmRotulo?: string | null;
+  /** Relato do cliente e observações da oficina (PLAN-11 Fase 4). */
+  relato?: string | null;
+  observacoes?: string | null;
   placa: string;
   modelo: string;
   status: StatusOS;

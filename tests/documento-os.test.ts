@@ -19,6 +19,8 @@ const linha: LinhaOSDocumento = {
   forma_pagamento: "credito",
   parcelas: 2,
   total: 35000, // patrão fechou por R$ 350; os itens somam R$ 380
+  relato: "Barulho ao frear",
+  observacoes: "Pneu gasto",
   veiculos: {
     placa: "ABC1D23",
     marca: "Honda",
@@ -46,7 +48,7 @@ describe("OS como documento", () => {
     expect(d.itens[0]?.codigo).toBe("ONX-12");
     expect(d.totalCentavos).toBe(35000);
     expect(d.cliente).toEqual({ nome: "João", documento: "12345678900", telefone: "17999998888" });
-    expect(d).toMatchObject({ numero: 42, criadoEm: "2026-12-10T13:00:00Z", entregueEm: null });
+    expect(d).toMatchObject({ numero: 42, criadoEm: "2026-12-10T13:00:00Z", entregueEm: null, relato: "Barulho ao frear", observacoes: "Pneu gasto" });
   });
 
   it("mostra o total cobrado e a diferença como ajuste", () => {

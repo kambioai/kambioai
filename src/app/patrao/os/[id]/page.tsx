@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, FileX } from "lucide-react";
 
 import { AcoesOS } from "@/components/os/acoes-os";
+import { AnotacoesOS } from "@/components/os/anotacoes-os";
 import { BotaoEditarOS } from "@/components/os/botao-editar-os";
 import { BotaoNotaFiscal } from "@/components/os/botao-nota-fiscal";
 import { BotaoReciboOS } from "@/components/os/botao-recibo-os";
@@ -148,6 +149,13 @@ export default async function OrdemDetalhe({
               </Linha>
             </dl>
           </Cartao>
+
+          <AnotacoesOS
+            osId={os.id}
+            relato={os.relato ?? null}
+            observacoes={os.observacoes ?? null}
+            editavel
+          />
 
           {editavel ? (
             <BotaoEditarOS

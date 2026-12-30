@@ -30,4 +30,5 @@ export const os: OSDocumento = {
   placa: "ABC1D23", marca: "Honda", modelo: "CG 160", ano: 2015, km: 45000,
   cliente: { nome: "João", documento: "12345678900", telefone: "17999998888" },
   itens: [servico, peca], totalCentavos: 50000,
+  relato: null, observacoes: null,
 };

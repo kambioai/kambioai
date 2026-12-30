@@ -312,6 +312,12 @@ dono em 2026-12-30, `tests/numero-os.test.ts` passando e aprovada pelo dono. Jun
 entregue sai com "Retirei o veículo" no lugar de "Autorizo o serviço". **Próxima: Fase 4**
 (relato e observações, migração **0056**).
 
+**Fase 4: concluída** (branch `f11-04-relato-observacoes`). Migração **0056** aplicada pelo
+dono em 2026-12-30 e aprovada por ele. Junto foi corrigida uma falha anterior: emoji, "→" ou
+quebra de linha em qualquer campo derrubava o PDF. Todo texto agora passa por
+`src/lib/pdf/texto.ts`. **Fim da Parte A. Próxima: Fase 5** (contador + oficina parceira com
+Bling e certificado, sem código).
+
 Além do previsto, a 0052 corrige o trigger `forcar_preco_catalogo`: ele ignorava a
 peça por carro/ano, tratava o gerente como funcionário e regravava o preço antigo em
 updates do servidor.
